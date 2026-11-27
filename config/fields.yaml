@@ -1,0 +1,73 @@
+# 필드 카탈로그. 패널 빌드(hte.data.build)와 문법(슬롯 허용 목록)이 함께 읽는다.
+#
+# source:    price = KRX 가격에서 계산, fundamental = 재무 이벤트(공시 접수일 기준 PIT)
+# unit:      단위 검사용. 아래 units의 이름
+# info_type: 가설의 정보 유형. 필드 슬롯은 같은 info_type 안에서만 채운다.
+#            같은 info_type 안의 필드는 서로 바꿔 써도 뜻이 통해야 한다 (단위가 다르면 unit으로 구분된다).
+# 가격·거래량 필드는 수정 기준이다 (수정주가 = 원주가 × adj_factor, 수정거래량 = 거래량 ÷ adj_factor).
+# 수정주가는 배당을 반영하지 않는다 (가격 수익률).
+version: 1
+
+# 정보 유형별 대표 필드: 1차 선별의 기준 슬롯 채우기에 쓴다
+representatives:
+  price: close
+  return: returns
+  price_level: close_raw
+  volume: volume
+  liquidity: trading_value
+  size: market_cap
+  share_count: shares
+  balance: assets
+  earnings: operating_income_ttm
+  expense: sga_ttm
+  cashflow: cfo_ttm
+  growth: revenue_q_yoy
+
+units:            # 기본 차원의 지수
+  price:  {krw: 1, share: -1}
+  shares: {share: 1}
+  krw:    {krw: 1}
+  ratio:  {}
+
+fields:
+  # ---- 가격 ----
+  open:          {source: price, unit: price,  info_type: price}
+  high:          {source: price, unit: price,  info_type: price}
+  low:           {source: price, unit: price,  info_type: price}
+  close:         {source: price, unit: price,  info_type: price}
+  vwap:          {source: price, unit: price,  info_type: price}
+  returns:       {source: price, unit: ratio,  info_type: return}
+  close_raw:     {source: price, unit: price,  info_type: price_level}   # 원주가 (저가주 효과 등 가격 수준 가설용)
+  # ---- 거래량·유동성 ----
+  volume:        {source: price, unit: shares, info_type: volume}
+  trading_value: {source: price, unit: krw,    info_type: liquidity}
+  # ---- 규모 ----
+  market_cap:    {source: price, unit: krw,    info_type: size}
+  shares:        {source: price, unit: shares, info_type: share_count}   # 상장주식수 ÷ adj_factor
+
+  # ---- 재무: 재무상태표 (기말 잔액) ----
+  assets:              {source: fundamental, unit: krw, info_type: balance}
+  current_assets:      {source: fundamental, unit: krw, info_type: balance}
+  cash:                {source: fundamental, unit: krw, info_type: balance}
+  receivables:         {source: fundamental, unit: krw, info_type: balance}
+  inventories:         {source: fundamental, unit: krw, info_type: balance}
+  ppe:                 {source: fundamental, unit: krw, info_type: balance}
+  liabilities:         {source: fundamental, unit: krw, info_type: balance}
+  current_liabilities: {source: fundamental, unit: krw, info_type: balance}
+  equity:              {source: fundamental, unit: krw, info_type: balance}
+  # ---- 재무: 손익 (TTM) ----
+  revenue_ttm:          {source: fundamental, unit: krw, info_type: earnings}
+  gross_profit_ttm:     {source: fundamental, unit: krw, info_type: earnings}
+  operating_income_ttm: {source: fundamental, unit: krw, info_type: earnings}
+  net_income_ttm:       {source: fundamental, unit: krw, info_type: earnings}
+  sga_ttm:              {source: fundamental, unit: krw, info_type: expense}
+  # ---- 재무: 현금흐름 (TTM) ----
+  cfo_ttm:              {source: fundamental, unit: krw, info_type: cashflow}
+  capex_ttm:            {source: fundamental, unit: krw, info_type: cashflow}
+  dividends_paid_ttm:   {source: fundamental, unit: krw, info_type: cashflow}
+  # ---- 재무: 성장률 (전년 동기 대비) ----
+  revenue_q_yoy:          {source: fundamental, unit: ratio, info_type: growth}
+  operating_income_q_yoy: {source: fundamental, unit: ratio, info_type: growth}
+  net_income_q_yoy:       {source: fundamental, unit: ratio, info_type: growth}
+  assets_yoy:             {source: fundamental, unit: ratio, info_type: growth}
+  equity_yoy:             {source: fundamental, unit: ratio, info_type: growth}
