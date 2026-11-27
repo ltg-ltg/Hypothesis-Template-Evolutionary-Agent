@@ -103,7 +103,8 @@ class LLMEvolverD:
                 raise ExprError("target=hypothesis인데 가설이 부모와 같다")
 
     def _request(self, user: str, kind: str, parents: list[dict], round_: int, seen: set[str],
-                 seed: int | None) -> Child | None:
+                 seed: int | None, forbidden_check=None) -> Child | None:
+        """forbidden_check: E 이후. 템플릿 수식을 받아 금지 패턴이면 ExprError를 낸다."""
         self.stats["requested"] += 1
         msgs = [{"role": "system", "content": self.system}, {"role": "user", "content": user}]
         for attempt in range(self.repair_rounds + 1):
@@ -116,6 +117,8 @@ class LLMEvolverD:
                 if kind == "mutate" and target == "crossover":
                     raise ExprError("변이 요청이다. target은 hypothesis·structure·slots 중 하나")
                 h, t = self._parse(item, round_)
+                if forbidden_check is not None:
+                    forbidden_check(t.expr)
                 if kind == "mutate":
                     self._check_one_stage(target, parents[0], h, t)
                 else:
@@ -144,13 +147,24 @@ class LLMEvolverD:
             return Child(op, [p["id"] for p in parents], h, t, item.get("rationale", ""))
         return None
 
-    def mutate(self, parent: dict, memory_text: str, round_: int, seen: set[str], seed: int | None) -> Child | None:
+    def mutate(self, parent: dict, memory_text: str, round_: int, seen: set[str], seed: int | None,
+               forbidden: list[str] | None = None, forbidden_check=None) -> Child | None:
         user = (f"부모 개체의 진단:\n{diagnosis_text(parent)}\n\n{memory_text}\n\n"
                 "이 부모를 변이하라. 진단에서 원인 단계 하나를 골라(target) 그것만 고친 가설과 템플릿 하나를 내라.")
-        return self._request(user, "mutate", [parent], round_, seen, seed)
+        user += _forbidden_text(forbidden)
+        return self._request(user, "mutate", [parent], round_, seen, seed, forbidden_check)
 
     def crossover(self, p1: dict, p2: dict, memory_text: str, round_: int, seen: set[str],
-                  seed: int | None) -> Child | None:
+                  seed: int | None, forbidden: list[str] | None = None, forbidden_check=None) -> Child | None:
         user = (f"부모 1의 진단:\n{diagnosis_text(p1)}\n\n부모 2의 진단:\n{diagnosis_text(p2)}\n\n{memory_text}\n\n"
                 "두 부모를 교차하라. 두 가설의 메커니즘과 템플릿에서 성과가 좋은 부분을 결합한 새 가설과 템플릿 하나를 내라.")
-        return self._request(user, "crossover", [p1, p2], round_, seen, seed)
+        user += _forbidden_text(forbidden)
+        return self._request(user, "crossover", [p1, p2], round_, seen, seed, forbidden_check)
+
+
+def _forbidden_text(forbidden: list[str] | None) -> str:
+    """E 이후. 없으면 빈 문자열이라 D의 프롬프트는 그대로다."""
+    if not forbidden:
+        return ""
+    return ("\n\n금지 패턴 (풀에서 너무 자주 나온 부분 구조. F=필드, W=윈도우 자리. 이 구조를 템플릿에 넣지 마라): "
+            + "; ".join(forbidden))
