@@ -96,3 +96,20 @@ def test_rules_wait_for_min_active():
     for i in range(4):
         dm.add(_mk(i, "rank(ts_mean(div($F1, $F2), $W1))", 0.1, R.random((40, 30)), cat="value"))
     assert dm.forbidden() == [] and dm.category_to_inject(["value", "momentum"]) is None
+
+
+def test_task_bandit_learns_and_contexts():
+    from hte.gen.adaptive import TaskBandit, lineage_context, reward
+    cfg = {"improve_window": 2, "priors": {"improving": {"mutate": [1, 1], "crossover": [1, 1], "inject": [1, 1]},
+                                           "stagnant": {"mutate": [1, 1], "crossover": [1, 1], "inject": [1, 1]}}}
+    b = TaskBandit(np.random.default_rng(0), cfg)
+    for _ in range(40):
+        b.update("stagnant", "crossover", True)
+        b.update("stagnant", "mutate", False)
+    picks = [b.choose("stagnant") for _ in range(200)]
+    assert picks.count("crossover") > 150 and "mutate" not in picks[:50]
+    assert b.choose("stagnant", ("mutate", "inject")) in ("mutate", "inject")
+    assert lineage_context({1: [0.1]}, 1, 2) == "improving"                  # 새 계통
+    assert lineage_context({1: [0.1, 0.1, 0.1, 0.1]}, 1, 2) == "stagnant"
+    assert lineage_context({1: [0.1, 0.1, 0.1, 0.3]}, 1, 2) == "improving"
+    assert reward(0.5, 0.2) and not reward(0.1, 0.2) and not reward(float("nan"), 0.2) and reward(0.1, float("nan"))

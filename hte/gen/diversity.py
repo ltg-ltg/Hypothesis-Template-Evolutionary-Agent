@@ -101,11 +101,14 @@ class DiversityManager:
         w = np.array([(n - i) / math.sqrt(len(groups[L])) for i, L in enumerate(lins)], dtype=float)
         return int(lins[self.rng.choice(n, p=w / w.sum())])
 
-    def pick_parent(self, k: int, exclude_lineage: int | None = None) -> dict | None:
-        L = self.pick_lineage(exclude_lineage)
+    def pick_parent(self, k: int, exclude_lineage: int | None = None, lineage: int | None = None) -> dict | None:
+        """lineage를 주면 그 계통 안에서 고른다 (G1: 계통을 먼저 정한 뒤 행동을 고른다)."""
+        L = lineage if lineage is not None else self.pick_lineage(exclude_lineage)
         if L is None:
             return None
         members = [p for p in self.active if p["lineage"] == L]
+        if not members:
+            return None
         idx = self.rng.choice(len(members), size=min(k, len(members)), replace=False)
         return max((members[i] for i in idx), key=self._adjusted)
 

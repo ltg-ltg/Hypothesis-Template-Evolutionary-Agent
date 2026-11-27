@@ -22,7 +22,7 @@ def command(name: str, run_id: str, seed: int, protocol: dict) -> list[str]:
     cmd = [sys.executable, "-m", f"hte.run.{m['runner']}", "--budget", str(protocol["budget"]),
            "--seed", str(seed), "--run-id", run_id]
     for k, v in m.get("args", {}).items():
-        cmd += [f"--{k}", str(v)]
+        cmd += [f"--{k}"] if v in ("", None, True) else [f"--{k}", str(v)]
     return cmd
 
 

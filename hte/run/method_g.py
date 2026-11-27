@@ -1,0 +1,260 @@
+"""방식 G 실행: E + 적응형 정책 (config/adaptive.yaml). 사다리로 하나씩 켠다.
+
+    python -m hte.run.method_g --budget 200 --seed 0 --task-bandit        # G1 = E + 작업 선택
+
+G1 (작업 선택): E의 고정 규칙(라운드마다 변이 2 + 교차 1, 정체 시 새 가설)을 밴딧으로 바꾼다.
+    자식 자리마다 계통을 고르고(E와 같은 계통 가중), 그 계통의 최근 개선 여부로 맥락을 정한 뒤
+    맥락별 톰슨 샘플링으로 변이·교차·새 가설 중 하나를 고른다. 자식 점수로 보상(성공/실패)을 준다.
+    카테고리 비중 초과 시 새 가설 주입(E의 다양성 장치)은 그대로 둔다.
+
+아래는 E의 설명이다.
+
+D와 다른 점 (config/diversity.yaml, 통과 판정은 그대로)
+- 활성 풀: 신호 상관 |ρ| ≥ 0.7이면 점수가 낮은 쪽을 뺀다. 빠진 개체는 기록·반성 메모리에 남고 부모가 되지 않는다.
+- 부모 선택: 계통을 먼저 고르고(순위 가중 ÷ √계통 크기) 그 안에서 토너먼트. 토너먼트 점수는 구조 유사도 감점.
+- 교차의 두 번째 부모는 다른 계통에서. 라운드마다 교차 1개를 항상 둔다.
+- 자주 나온 부분 트리(깊이 2 이상) 상위 3개를 변이·교차에서 금지 (코드가 검사).
+- 새 가설 주입(변이 하나를 대체): 정체(최고 점수가 3라운드 동안 그대로)이거나 한 카테고리가 30%를 넘을 때.
+  카테고리 초과면 가장 적은 카테고리로 지정한다.
+초기화는 C·D와 같다.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import time
+from collections import Counter
+
+import numpy as np
+import pandas as pd
+
+from ..config import ROOT, load_yaml
+from ..data.panels import Panels
+from ..eval.metrics import EvalData
+from ..eval.selection import control_threshold
+from ..eval.template_eval import evaluate_template
+from ..eval.trials import TrialLog
+from ..expr.evaluate import Evaluator
+from ..expr.grammar import Grammar
+from ..expr.nodes import ExprError
+from ..gen.adaptive import TaskBandit, lineage_context, reward
+from ..gen.diagnostics import Diagnoser, ReflectionMemory, most_similar
+from ..gen.diversity import DiversityManager
+from ..gen.evolve import LLMEvolverD
+from ..gen.hypothesis import LLMHypothesisGeneratorC, hypothesis_record
+from ..gen.prompts import slots_to_text
+from ..llm.client import LLM
+
+log = logging.getLogger("hte.method_g")
+RUNS_DIR = ROOT / "artifacts" / "runs"
+DROP = ("template", "hypothesis", "reb_ranks", "similar")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--budget", type=int, default=200)
+    ap.add_argument("--hyp-per-round", type=int, default=3)
+    ap.add_argument("--templates-per-hyp", type=int, default=2)
+    ap.add_argument("--children", type=int, default=3)
+    ap.add_argument("--tournament", type=int, default=3)
+    ap.add_argument("--stagnation", type=int, default=3)
+    ap.add_argument("--min-fidelity", type=int, default=3)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--role", default="primary")
+    ap.add_argument("--model", default=None)
+    ap.add_argument("--run-id", default=None)
+    ap.add_argument("--init-rounds", type=int, default=None, help="스모크 테스트용 (프로토콜에서는 쓰지 않는다)")
+    ap.add_argument("--task-bandit", action="store_true", help="G1: 작업 선택 밴딧")
+    args = ap.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+
+    cfg, protocol = load_yaml("eval.yaml"), load_yaml("protocol.yaml")
+    run_id = args.run_id or f"G_s{args.seed}_{time.strftime('%Y%m%d_%H%M')}"
+    out_dir = RUNS_DIR / run_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    g, panels = Grammar(), Panels.load()
+    data = EvalData.build(panels)
+    ev = Evaluator.from_panels(g, panels, rows=data.rows)
+    llm = LLM.from_config(args.role, model=args.model, run_id=run_id)
+    cgen = LLMHypothesisGeneratorC(g, llm, templates_per_hypothesis=args.templates_per_hyp,
+                                   min_combinations=cfg["min_fill_combinations"], min_fidelity=args.min_fidelity)
+    evo = LLMEvolverD(cgen)
+    tau, _, _ = control_threshold(protocol["control"]["runs"], args.budget, protocol["control"]["quantile_cap"])
+    diag = Diagnoser(tau, protocol["selection"]["min_t"])
+    memory = ReflectionMemory(diag.recent)
+    trials = TrialLog(run_id, "G")
+    if not args.task_bandit:
+        raise SystemExit("켤 장치를 하나 이상 지정하라 (--task-bandit)")
+    bandit = TaskBandit(np.random.default_rng(args.seed + 7919))   # 밴딧 난수는 채우기 난수와 분리
+    lineage_best: dict[int, list[float]] = {}
+    rng = np.random.default_rng(args.seed)
+    dm = DiversityManager(g, rng)
+    init_queue = [c for c in cgen.categories if c != "other"]
+    rng.shuffle(init_queue)
+    if args.init_rounds is not None:
+        init_queue = init_queue[: args.init_rounds * args.hyp_per_round]
+
+    pool: list[dict] = []
+    c_history: list[dict] = []
+    seen: set[str] = set()
+    hyp_file = (out_dir / "hypotheses.jsonl").open("a", encoding="utf-8")
+    div_file = (out_dir / "diversity.jsonl").open("a", encoding="utf-8")
+
+    def evaluate(h, t, fidelity, op, parents, round_, rationale=""):
+        try:
+            r = evaluate_template(t, g, ev, data, cfg, rng, trials, max_fills=args.budget - trials.n, sign=h.sign,
+                                  details=True, round=round_, model=llm.model, hypothesis=hypothesis_record(h),
+                                  fidelity=fidelity, op=op, parents=parents)
+        except ExprError as e:
+            log.warning("템플릿 평가 실패, 건너뛴다: %s (%s)", t.text, e)
+            return None
+        if not r.get("n_fills"):
+            return None
+        ind = {**r, "id": len(pool), "round": round_, "op": op, "parents": parents, "hypothesis": h, "template": t,
+               "slots_text": slots_to_text({k: s.spec for k, s in t.slots.items()}), "fidelity": fidelity,
+               "rationale": rationale}
+        ind["lineage"] = pool[parents[0]]["lineage"] if parents else ind["id"]
+        ind["max_corr"], ind["similar"] = most_similar(r["reb_ranks"], pool)
+        ind["failure"] = diag.classify(r, ind["max_corr"])
+        pool.append(ind)
+        memory.add(ind)
+        ind["dedupe"] = dm.add(ind)
+        c_history.append({"hypothesis_id": h.id, "hypothesis_brief": h.brief(), "score": r["score"]})
+        hyp_file.write(json.dumps({**hypothesis_record(h), "individual": ind["id"], "op": op, "parents": parents},
+                                  ensure_ascii=False) + "\n")
+        return ind
+
+    def fit(p):
+        return p["score"] if p["score"] == p["score"] else -np.inf
+
+    def inject(round_, seed, category):
+        hyps = cgen.propose(1, c_history, round_, [category] if category else None, seed)
+        pairs = cgen.translate(hyps, seen, seed)[:1] if hyps else []
+        forb = dm.forbidden()
+        ok = []
+        for h, t in pairs:
+            try:
+                dm.check_forbidden(t.expr, forb)
+                ok.append((h, t))
+            except ExprError:
+                pass
+        return [(p.hypothesis, p.template, p.fidelity, "inject", []) for p in cgen.fidelity(ok, seed)]
+
+    t_start, round_, best_hist = time.time(), 0, []
+    while trials.n < args.budget:
+        round_ += 1
+        seed = args.seed * 1000 + round_
+        if init_queue or not dm.active:                   # 1. 초기화 (C·D와 같음)
+            forced = [init_queue.pop(0) for _ in range(min(args.hyp_per_round, len(init_queue)))] or None
+            _, pairs = cgen.round(args.hyp_per_round, c_history, seen, round_, forced, seed=seed)
+            for p in pairs:
+                if trials.n >= args.budget:
+                    break
+                evaluate(p.hypothesis, p.template, p.fidelity, "init", [], round_)
+            kind = "초기화"
+        else:                                             # 2. 진화 (G1: 행동을 밴딧이 고른다)
+            over_cat = dm.category_to_inject(list(cgen.categories))
+            forb = dm.forbidden()
+            check = lambda e: dm.check_forbidden(e, forb)
+            children = []                                 # (자식, 맥락, 행동, 보상 기준)
+            act_median = float(np.median([fit(p) for p in dm.active if np.isfinite(fit(p))] or [np.nan]))
+            for i in range(args.children):
+                if i == 0 and over_cat:                   # E의 카테고리 규칙은 그대로
+                    children += [(c, None, "inject_category", act_median) for c in inject(round_, seed, over_cat)]
+                    continue
+                L = dm.pick_lineage()
+                ctx = lineage_context(lineage_best, L, bandit.window)
+                multi = len({p["lineage"] for p in dm.active}) >= 2
+                a = bandit.choose(ctx, ("mutate", "crossover", "inject") if multi else ("mutate", "inject"))
+                if a == "inject":
+                    new = inject(round_, seed + 31 * i, None)
+                    children += [(c, ctx, a, act_median) for c in new]
+                    if not new:
+                        bandit.update(ctx, a, False)
+                elif a == "crossover":
+                    p1 = dm.pick_parent(args.tournament, lineage=L)
+                    p2 = dm.pick_parent(args.tournament, exclude_lineage=L)
+                    child = evo.crossover(p1, p2, memory.text(), round_, seen, seed + 17 * i, forb, check) if p2 else None
+                    if child:
+                        children.append((child, ctx, a, max(fit(p1), fit(p2))))
+                    else:
+                        bandit.update(ctx, a, False)      # 유효한 자식을 못 만들면 실패
+                else:
+                    p = dm.pick_parent(args.tournament, lineage=L)
+                    child = evo.mutate(p, memory.text(), round_, seen, seed + 17 * i, forb, check)
+                    if child:
+                        children.append((child, ctx, a, fit(p)))
+                    else:
+                        bandit.update(ctx, a, False)
+            evo_children = [c for c, *_ in children if not isinstance(c, tuple)]
+            scored = cgen.fidelity([(c.hypothesis, c.template) for c in evo_children], seed)
+            keep = {id(p.template): p for p in scored}
+            for c, ctx, a, ref in children:
+                if trials.n >= args.budget:
+                    break
+                if isinstance(c, tuple):
+                    ind = evaluate(*c, round_)
+                elif id(c.template) in keep:
+                    ind = evaluate(c.hypothesis, c.template, keep[id(c.template)].fidelity, c.op, c.parents, round_,
+                                   c.rationale)
+                else:
+                    ind = None                            # 정합성 미달
+                if ctx is not None:
+                    bandit.update(ctx, a, ind is not None and reward(ind["score"], ref))
+                    if ind is not None:
+                        ind["bandit"] = {"ctx": ctx, "action": a, "ref": ref}
+            stagnant = False
+            kind = "진화" + (f" (카테고리 초과 → {over_cat})" if over_cat else "")
+        best = max((fit(p) for p in pool), default=-np.inf)
+        best_hist.append(best)
+        for L in {p["lineage"] for p in pool}:            # 계통별 최고 점수 기록 (맥락 판정용)
+            lineage_best.setdefault(L, []).append(max(fit(p) for p in pool if p["lineage"] == L))
+        dmet = dm.metrics()
+        div_file.write(json.dumps({"round": round_, "trials": trials.n, "forbidden": dm.forbidden(), **dmet,
+                                   "bandit": bandit.posterior_means()},
+                                  ensure_ascii=False) + "\n")
+        div_file.flush()
+        log.info("라운드 %d %s: 개체 %d (활성 %d, 계통 %d, 엔트로피 %.2f, AST 거리 %s), 시행 %d/%d, 최고 %.3f, LLM $%.4f",
+                 round_, kind, len(pool), dmet["active"], dmet["lineages"], dmet["lineage_entropy"],
+                 dmet["mean_ast_distance"], trials.n, args.budget, best, llm.totals["cost"])
+        pd.DataFrame([{k: v for k, v in p.items() if k not in DROP} | {
+            "template": p["template"].text, "category": p["hypothesis"].category,
+            "hypothesis_brief": p["hypothesis"].brief(), "similar_id": p["similar"]["id"] if p["similar"] else None,
+            "fills": json.dumps(p.get("fills"), ensure_ascii=False, default=str),
+            "yearly": json.dumps(p.get("yearly")), "dedupe": json.dumps(p.get("dedupe")),
+            "bandit": json.dumps(p.get("bandit"))} for p in pool]
+        ).to_parquet(out_dir / "templates.parquet", index=False)
+        if round_ > 200:
+            raise RuntimeError("라운드가 너무 많다 (LLM이 유효한 자식을 거의 만들지 못한다)")
+    hyp_file.close()
+    div_file.close()
+
+    s = cgen.stats
+    summary = {"run_id": run_id, "method": "G", "devices": {"task_bandit": args.task_bandit},
+               "bandit": {"posterior": bandit.posterior_means(),
+                          "choices": {f"{c}/{a}": n for (c, a), n in
+                                      Counter((h["ctx"], h["action"]) for h in bandit.history).items()},
+                          "success_rate": {f"{c}/{a}": round(float(np.mean([h["success"] for h in bandit.history
+                                                                            if h["ctx"] == c and h["action"] == a])), 3)
+                                           for c, a in {(h["ctx"], h["action"]) for h in bandit.history}}}, "model": llm.model, "seed": args.seed, "budget": args.budget,
+               "trials": trials.n, "individuals": len(pool), "rounds": round_, "threshold": tau,
+               "diversity_version": dm.version, "diversity": dm.metrics(),
+               "ops": dict(Counter(p["op"] for p in pool)), "failures": dict(Counter(p["failure"] for p in pool)),
+               "category_counts": dict(Counter(p["hypothesis"].category for p in pool)),
+               "seconds_total": round(time.time() - t_start, 1),
+               "llm": {k: round(v, 6) if isinstance(v, float) else v for k, v in llm.totals.items()},
+               "gen_init": {"hyp_valid": s.hyp_valid, "tmpl_valid_first": s.tmpl_valid_first,
+                            "tmpl_valid_after_repair": s.tmpl_valid_after_repair, "tmpl_invalid": s.tmpl_invalid,
+                            "fidelity_dropped": s.fidelity_dropped},
+               "gen_evo": {k: v for k, v in evo.stats.items() if k != "errors"},
+               "error_examples": (s.errors + evo.stats["errors"])[:20],
+               "best_score": max((p["score"] for p in pool if p["score"] == p["score"]), default=None)}
+    (out_dir / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+    log.info("완료 → %s\n%s", out_dir, json.dumps({k: summary[k] for k in ("trials", "individuals", "ops", "diversity",
+                                                                         "seconds_total", "llm", "best_score")},
+                                                   ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
