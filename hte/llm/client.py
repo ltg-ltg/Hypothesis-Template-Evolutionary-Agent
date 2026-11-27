@@ -78,8 +78,12 @@ class LLM:
                 data = r.json()
                 if "error" in data:
                     raise LLMError(f"응답 오류: {data['error']}")
-                text = data["choices"][0]["message"].get("content") or ""
+                choice = data["choices"][0]
+                text = choice["message"].get("content") or ""
                 self._record(messages, body, data, text, time.time() - t0, tag)
+                if not text.strip():
+                    # 사고 토큰만 쓰고 본문이 빈 응답 (finish_reason=length 등). 다시 요청한다
+                    raise LLMError(f"빈 응답 (finish_reason={choice.get('finish_reason')})")
                 return text
             except (requests.RequestException, LLMError) as e:
                 last_err = e
@@ -103,6 +107,9 @@ class LLM:
                "model": self.model, "served_model": data.get("model"), "provider": data.get("provider"),
                "temperature": body["temperature"], "seed": body.get("seed"),
                "prompt_tokens": u.get("prompt_tokens"), "completion_tokens": u.get("completion_tokens"),
-               "cost": u.get("cost"), "seconds": round(seconds, 2), "messages": messages, "response": text}
+               "cost": u.get("cost"), "seconds": round(seconds, 2),
+               "finish_reason": (data.get("choices") or [{}])[0].get("finish_reason"),
+               "reasoning_tokens": (u.get("completion_tokens_details") or {}).get("reasoning_tokens"),
+               "messages": messages, "response": text}
         with self.log_path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")

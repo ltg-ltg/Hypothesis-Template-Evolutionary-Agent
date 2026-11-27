@@ -12,6 +12,7 @@ methods:
   B_q: {runner: method_b, args: {model: qwen/qwen3.6-35b-a3b}}         # LLM 템플릿, 가설 없음, 점수 피드백 (Qwen)
   B_d: {runner: method_b, args: {model: deepseek/deepseek-v4.1-flash}} # 같은 방식, 주력 백본 (DeepSeek)
   C_d: {runner: method_c, args: {model: deepseek/deepseek-v4.1-flash}} # B_d + 가설 단계 (가설 → 템플릿, 정합성·부호 검사)
+  D_d: {runner: method_d, args: {model: deepseek/deepseek-v4.1-flash}} # C_d + 진단 피드백·반성 메모리·변이(원인 단계 하나)·교차
 
 control:                    # 통과 기준의 대조군 (방식 실행과 별개, 구간 갱신 때만 다시 만든다)
   runs: control_v2_s*       # artifacts/control/ 아래 파일 패턴

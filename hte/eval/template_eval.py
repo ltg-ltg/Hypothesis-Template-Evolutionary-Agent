@@ -11,7 +11,7 @@ import numpy as np
 from ..expr.evaluate import Evaluator
 from ..expr.grammar import Grammar, Template
 from ..expr.nodes import ExprError
-from .metrics import EvalData, score
+from .metrics import EvalData, nw_t, score
 from .trials import TrialLog
 
 
@@ -26,10 +26,12 @@ def check_fill_space(t: Template, min_combinations: int) -> None:
 
 def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cfg: dict,
                       rng: np.random.Generator, trials: TrialLog | None = None, max_fills: int | None = None,
-                      sign: int = 1, **log_extra) -> dict:
+                      sign: int = 1, details: bool = False, **log_extra) -> dict:
     """템플릿 하나를 K번 채워 평가한다. 채우기마다 시행 로그에 남긴다.
 
     max_fills: 남은 평가 예산. K보다 작으면 그만큼만 채운다 (예산 초과 방지).
+    details: True면 진단용 값을 더 돌려준다 (D 이후): 채우기별 표(fills), 학습+검증 Newey-West t,
+        첫 채우기의 연도별 초과수익(yearly)과 리밸런싱 순위(reb_ranks, 풀 상관용). 평가 횟수는 같다.
     sign: 신호에 곱할 부호. 가설 방식(C 이후)은 템플릿이 "특성의 크기"를 재고, 가설의 기대 방향을 여기서 적용한다.
     """
     if sign not in (1, -1):
@@ -44,9 +46,17 @@ def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cf
         sig = ev.evaluate(node)
         if sign == -1:
             sig = -sig
-        mt, mv = data.metrics(sig, "train"), data.metrics(sig, "valid")
+        if details:
+            (mt, st), (mv, sv) = data.metrics(sig, "train", True), data.metrics(sig, "valid", True)
+            series = [x["excess_net"].to_numpy() for x in (st, sv) if x is not None]
+            t_comb = nw_t(np.concatenate(series), data.cfg["nw_lags"]) if series else np.nan
+        else:
+            mt, mv = data.metrics(sig, "train"), data.metrics(sig, "valid")
+            t_comb = np.nan
         sc = score(mt, mv, cfg)
-        rows.append({"score": sc, "train": mt, "valid": mv})
+        rows.append({"score": sc, "train": mt, "valid": mv, "fill": a, "t": t_comb})
+        if details and i == 0:
+            reb_ranks = np.vstack([data.signal_at_rebalances(sig, seg) for seg in ("train", "valid")])
         if trials is not None:
             trials.log(template=t.text, slots={k: s.spec for k, s in t.slots.items()},
                        structure_key=g.structure_key(t.expr), fill=a, fill_kind="reference" if a == ref else "random",
@@ -58,7 +68,7 @@ def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cf
         return float(np.nanmedian([r[seg].get(key, np.nan) for r in rows])) if rows else np.nan
 
     with np.errstate(all="ignore"):
-        return {"template": t.text, "structure_key": g.structure_key(t.expr), "n_fills": len(rows),
+        out = {"template": t.text, "structure_key": g.structure_key(t.expr), "n_fills": len(rows),
                 "n_valid_fills": int(np.isfinite(scores).sum()),
                 "score": float(np.nanmedian(scores)) if np.isfinite(scores).any() else np.nan,
                 "score_ref": float(scores[0]) if len(scores) else np.nan,
@@ -66,3 +76,14 @@ def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cf
                 "ir_net_train": med("train", "ir_net"), "ir_net_valid": med("valid", "ir_net"),
                 "ic_train": med("train", "ic_mean"), "ic_valid": med("valid", "ic_mean"),
                 "turnover_valid": med("valid", "turnover"), "coverage_valid": med("valid", "coverage")}
+        if details and rows:
+            out.update({
+                "t_median": float(np.nanmedian([r["t"] for r in rows])),
+                "ir_gross_train": med("train", "ir_gross"), "ir_gross_valid": med("valid", "ir_gross"),
+                "turnover_train": med("train", "turnover"), "cost_valid": med("valid", "cost"),
+                "fills": [{"fill": r["fill"], "score": r["score"], "ir_net_train": r["train"].get("ir_net"),
+                           "ir_net_valid": r["valid"].get("ir_net"), "turnover": r["valid"].get("turnover")}
+                          for r in rows],
+                "yearly": {**rows[0]["train"].get("yearly_excess", {}), **rows[0]["valid"].get("yearly_excess", {})},
+                "reb_ranks": reb_ranks})
+        return out

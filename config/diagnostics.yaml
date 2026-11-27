@@ -1,0 +1,27 @@
+# 진단·실패 유형 (D 이후). 실험 전에 고정한다. 판정은 학습·검증 수치로만 한다.
+# 위에서부터 차례로 검사해 처음 맞는 유형 하나를 붙인다.
+version: 1
+failure_types:
+  sign_mismatch:   # 방향을 적용한 학습 IC(채우기 중앙값)가 음수: 가설의 기대 방향과 실제가 반대
+    ic_train_below: 0.0
+  no_effect:       # 어느 구간에도 효과가 없다
+    abs_ic_below: 0.01          # 학습·검증 IC 절댓값 모두
+    abs_ir_gross_below: 0.3     # 학습·검증 비용 전 IR 절댓값 모두
+  high_turnover:   # 비용 전에는 효과가 있는데 비용 후 음수이고 회전율이 높다
+    ir_gross_above: 0.3         # 학습 비용 전 IR
+    ir_net_below: 0.0           # 학습 비용 후 IR
+    turnover_above: 0.4         # 검증 리밸런싱당 편도 회전율
+  overfit:         # 학습에선 좋은데 검증에서 크게 떨어진다
+    ir_train_above: 0.3
+    drop_above: 0.8             # 학습 IR − 검증 IR (비용 후)
+  slot_unstable:   # 슬롯 값에 따라 성과가 크게 갈린다
+    score_spread_above: 0.5     # K번 채운 점수의 표준편차
+  high_corr:       # 기존 풀의 신호와 거의 같다
+    corr_above: 0.7
+  weak:            # 위에 해당하지 않고 통과 기준(점수·유의성)에 못 미친다
+    {}
+  pass:            # 통과 기준 이상 (점수 ≥ 대조군 기준, 학습+검증 t ≥ 1.65)
+    {}
+
+memory:
+  recent: 12        # 프롬프트에 보여 줄 최근 실패 사례 수
