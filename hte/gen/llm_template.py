@@ -12,7 +12,7 @@ from ..eval.template_eval import check_fill_space
 from ..expr.grammar import Grammar, Template
 from ..expr.nodes import ExprError
 from ..llm.client import LLM
-from .prompts import TEMPLATE_RULES, TEMPLATES_SCHEMA, grammar_spec, slots_from_llm, slots_to_text
+from .prompts import ORIENT_B, TEMPLATE_RULES, TEMPLATES_SCHEMA, grammar_spec, slots_from_llm, slots_to_text
 
 SYSTEM_B = """너는 한국 주식(코스피·코스닥) 횡단면 알파 수식을 설계한다.
 주어진 연산자 문법으로 슬롯이 있는 템플릿을 만든다. 출력은 지정한 JSON 형식만 쓴다.
@@ -38,7 +38,7 @@ class LLMTemplateGeneratorB:
         self.g, self.llm, self.repair_rounds = grammar, llm, repair_rounds
         self.min_combinations = min_combinations
         self.system = SYSTEM_B.format(spec=grammar_spec(grammar),
-                                    rules=TEMPLATE_RULES.format(min_comb=min_combinations))
+                                    rules=TEMPLATE_RULES.format(min_comb=min_combinations, orientation=ORIENT_B))
         self.stats = GenStats()
 
     def _feedback(self, history: list[dict], n_best: int = 12, n_recent: int = 8) -> str:

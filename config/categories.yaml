@@ -1,0 +1,20 @@
+# 가설 카테고리 (고정 목록, 버전 관리).
+#
+# - 초기화는 카테고리별로 나눠 한쪽으로 쏠리지 않게 한다. 풀의 카테고리 비중 기록·쿼터(E, G)도 이 목록을 쓴다.
+# - 가설 문장은 자유롭게 진화하고, 고칠 때마다 카테고리를 다시 매긴다 (다른 카테고리로 옮겨 갈 수 있다).
+# - 어디에도 맞지 않으면 other로 두고 하위 라벨(other_label)을 남긴다.
+# - 목록은 실험 중에 바꾸지 않는다. other에 비슷한 가설이 쌓이고 성과가 있으면, 구간 갱신 때 version을 올려 추가한다.
+# info_types: 이 카테고리에서 흔히 쓰는 정보 유형 (힌트일 뿐 제약은 아니다)
+version: 1
+categories:
+  momentum:      {desc: "과거 수익률이 이어진다 (추세 지속)", info_types: [return, price]}
+  reversal:      {desc: "과거 수익률이 되돌아간다 (과잉 반응 교정)", info_types: [return, price]}
+  volume:        {desc: "거래량·거래대금·유동성의 수준이나 변화가 이후 수익률과 관련된다 (관심, 정보 유입, 유동성 프리미엄)", info_types: [volume, liquidity]}
+  volatility:    {desc: "변동성·위험의 수준이나 변화가 이후 수익률과 관련된다 (저변동성 이상 현상, 복권 효과)", info_types: [return, price]}
+  size:          {desc: "기업 규모·주식 수·주가 수준이 이후 수익률과 관련된다", info_types: [size, share_count, price_level]}
+  value:         {desc: "가격 대비 기초 가치(자산·이익·현금흐름)가 싼 종목이 이후 수익률이 높다", info_types: [size, balance, earnings, cashflow]}
+  profitability: {desc: "수익성·이익의 질이 높은 기업의 이후 수익률이 높다", info_types: [earnings, balance, expense]}
+  growth:        {desc: "매출·이익·자산 성장(또는 그 가속·둔화)이 이후 수익률과 관련된다", info_types: [growth, earnings]}
+  quality:       {desc: "재무 건전성·레버리지·운전자본·자산 구성이 이후 수익률과 관련된다", info_types: [balance]}
+  cashflow:      {desc: "현금흐름·투자·배당 정책이 이후 수익률과 관련된다 (발생액, 투자 이상 현상)", info_types: [cashflow, earnings, balance]}
+  other:         {desc: "위 어디에도 맞지 않는 가설. other_label에 짧은 하위 라벨을 붙인다", info_types: []}

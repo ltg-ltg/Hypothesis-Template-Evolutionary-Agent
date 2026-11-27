@@ -45,9 +45,16 @@ def candidates_from_trials(trials: pd.DataFrame) -> pd.DataFrame:
     trials = trials.assign(score=sc)
     if "template" in trials and trials["template"].notna().any():
         trials = trials.assign(_key=trials["template"] + "|" + trials["slots"].map(lambda s: json.dumps(s, sort_keys=True)))
+        if "sign" not in trials:
+            trials = trials.assign(sign=1)
+        trials = trials.assign(sign=trials["sign"].fillna(1).astype(int),
+                               _key=trials["_key"] + "|" + trials["sign"].fillna(1).astype(int).astype(str))
         for key, grp in trials.groupby("_key", sort=False):
             fills = list(zip(grp["expr"], grp["score"]))
+            hyp = grp["hypothesis"].iloc[0] if "hypothesis" in grp else None
             rows.append({"candidate_key": key, "kind": "template", "template": grp["template"].iloc[0],
+                         "sign": int(grp["sign"].iloc[0]),
+                         "hypothesis": hyp if isinstance(hyp, dict) else None,
                          "slots": grp["slots"].iloc[0], "structure_key": grp["structure_key"].iloc[0],
                          "fills": fills, "n_fills": len(fills),
                          "score": float(np.nanmedian(grp["score"])) if grp["score"].notna().any() else np.nan,
@@ -55,6 +62,7 @@ def candidates_from_trials(trials: pd.DataFrame) -> pd.DataFrame:
     else:
         for _, r in trials.drop_duplicates("alpha_id").iterrows():
             rows.append({"candidate_key": r["alpha_id"], "kind": "formula", "template": None, "slots": None,
+                         "sign": 1, "hypothesis": None,
                          "structure_key": r["structure_key"], "fills": [(r["expr"], r["score"])], "n_fills": 1,
                          "score": r["score"], "first_trial": int(r["trial"])})
     return pd.DataFrame(rows)
@@ -85,8 +93,10 @@ def adopted_signal(exprs: list[str], g: Grammar, ev: Evaluator, ops: Ops) -> np.
 
 
 def evaluate_adopted(exprs: list[str], g: Grammar, ev: Evaluator, data: EvalData, ops: Ops,
-                     segments=SELECT_SEGMENTS, lags: int = 4) -> Adopted:
+                     segments=SELECT_SEGMENTS, lags: int = 4, sign: int = 1) -> Adopted:
     sig = adopted_signal(exprs, g, ev, ops)
+    if sign == -1:
+        sig = -sig
     a = Adopted(exprs, sig)
     series = []
     for seg in segments:
@@ -109,19 +119,24 @@ def select_run(run_id: str, method: str, g: Grammar, ev: Evaluator, data: EvalDa
     ops = Ops(g.numeric["min_periods_ratio"], g.numeric["min_cs_count"])
     records, chosen = [], []
     for _, c in cands.iterrows():
-        rec = {k: c[k] for k in ("candidate_key", "kind", "template", "slots", "structure_key", "n_fills")}
+        rec = {k: c[k] for k in ("candidate_key", "kind", "template", "slots", "structure_key", "n_fills",
+                                 "sign", "hypothesis")}
         rec["score"] = None if not np.isfinite(c["score"]) else float(c["score"])
         if not (np.isfinite(c["score"]) and c["score"] >= tau):
             continue                                   # 통과 기준 미달 후보는 기록하지 않는다 (시행 로그에 있다)
         use = [e for e, s in c["fills"] if s == s and s >= tau]
-        a = evaluate_adopted(use, g, ev, data, ops, lags=data.cfg["nw_lags"])
-        rec.update({"candidate_id": candidate_id(use), "adopted_exprs": use, "t_combined": a.t_combined,
+        a = evaluate_adopted(use, g, ev, data, ops, lags=data.cfg["nw_lags"], sign=c["sign"])
+        rec.update({"candidate_id": candidate_id(use) + ("" if c["sign"] == 1 else "-neg"),
+                    "ic_train": a.metrics["train"].get("ic_mean"), "ic_valid": a.metrics["valid"].get("ic_mean"), "adopted_exprs": use, "t_combined": a.t_combined,
                     "coverage_valid": a.metrics["valid"].get("coverage"),
                     "ir_net_train": a.metrics["train"].get("ir_net"), "ir_net_valid": a.metrics["valid"].get("ir_net")})
         if not (np.isfinite(a.t_combined) and a.t_combined >= sel_cfg["min_t"]):
             rec["status"] = "fail_t"
         elif (rec["coverage_valid"] or 0) < sel_cfg["min_coverage"]:
             rec["status"] = "fail_coverage"
+        elif (sel_cfg.get("require_sign_agreement") and rec["hypothesis"] is not None
+              and not ((rec["ic_train"] or 0) > 0 and (rec["ic_valid"] or 0) > 0)):
+            rec["status"] = "fail_sign"            # 가설의 기대 방향과 실제 방향이 다르다
         else:
             corrs = [abs(signal_corr(a.reb_ranks, b.reb_ranks)) for b in chosen]
             rec["max_corr_selected"] = max(corrs) if corrs else None

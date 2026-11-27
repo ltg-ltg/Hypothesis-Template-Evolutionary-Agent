@@ -38,18 +38,19 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=6, help="LLM 요청당 템플릿 수")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--role", default="primary")
+    ap.add_argument("--model", default=None, help="모델 이름 (주면 --role보다 우선)")
     ap.add_argument("--run-id", default=None)
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
     cfg = load_yaml("eval.yaml")
-    run_id = args.run_id or f"B_{args.role}_s{args.seed}_{time.strftime('%Y%m%d_%H%M')}"
+    run_id = args.run_id or f"B_{args.model or args.role}_s{args.seed}_{time.strftime('%Y%m%d_%H%M')}".replace("/", "-")
     out_dir = RUNS_DIR / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
     g, panels = Grammar(), Panels.load()
     data = EvalData.build(panels)
     ev = Evaluator.from_panels(g, panels, rows=data.rows)
-    llm = LLM.from_config(args.role, run_id=run_id)
+    llm = LLM.from_config(args.role, model=args.model, run_id=run_id)
     gen = LLMTemplateGeneratorB(g, llm, min_combinations=cfg["min_fill_combinations"])
     trials = TrialLog(run_id, "B")
     rng = np.random.default_rng(args.seed)

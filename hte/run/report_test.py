@@ -56,6 +56,8 @@ def main() -> None:
     per_cand, ranks = [], {}
     for s, c in chosen:
         sig = adopted_signal(c["adopted_exprs"], g, ev, ops)
+        if c.get("sign", 1) == -1:
+            sig = -sig
         m = data.metrics(sig, "test")
         ranks[(s["run_id"], c["candidate_id"])] = data.signal_at_rebalances(sig, "test")
         per_cand.append({"run_id": s["run_id"], "method": s["method"], "candidate_id": c["candidate_id"],

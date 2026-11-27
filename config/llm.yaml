@@ -3,8 +3,10 @@ base_url: https://openrouter.ai/api/v1
 api_key_env: OPENROUTER_API
 
 models:
-  primary: qwen/qwen3.6-35b-a3b          # 주력 (Apache 2.0, MoE 3B 활성)
-  secondary: deepseek/deepseek-v4.1-flash  # 재현성 확인용 다른 계열
+  # 2026-11-28: 1단계(B) 선택 단계 결과와 속도로 주력을 DeepSeek로 바꿨다 (docs/stage1_selection.md).
+  # 사다리 중간 단계는 주력 하나로 돌리고, 보조 모델은 사다리 끝에서 최종 방식을 재현할 때 쓴다.
+  primary: deepseek/deepseek-v4.1-flash
+  secondary: qwen/qwen3.6-35b-a3b
 
 # 제공업체 고정 (OpenRouter provider routing). 같은 모델도 업체마다 양자화가 달라 결과가 흔들린다.
 # 2026-11-27: fp8 + structured_outputs + seed를 지원하고 시험 호출에서 JSON이 깨지지 않은 업체만 남겼다.

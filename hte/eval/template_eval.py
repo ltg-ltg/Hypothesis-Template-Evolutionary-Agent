@@ -26,11 +26,14 @@ def check_fill_space(t: Template, min_combinations: int) -> None:
 
 def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cfg: dict,
                       rng: np.random.Generator, trials: TrialLog | None = None, max_fills: int | None = None,
-                      **log_extra) -> dict:
+                      sign: int = 1, **log_extra) -> dict:
     """템플릿 하나를 K번 채워 평가한다. 채우기마다 시행 로그에 남긴다.
 
     max_fills: 남은 평가 예산. K보다 작으면 그만큼만 채운다 (예산 초과 방지).
+    sign: 신호에 곱할 부호. 가설 방식(C 이후)은 템플릿이 "특성의 크기"를 재고, 가설의 기대 방향을 여기서 적용한다.
     """
+    if sign not in (1, -1):
+        raise ValueError("sign은 1 또는 -1")
     k = cfg["k"] if max_fills is None else max(0, min(cfg["k"], max_fills))
     fills = g.sample_fills(t, k, rng) if k > 0 else []
     ref = g.reference_fill(t)
@@ -39,13 +42,15 @@ def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cf
         t0 = time.time()
         node = g.fill(t, a)
         sig = ev.evaluate(node)
+        if sign == -1:
+            sig = -sig
         mt, mv = data.metrics(sig, "train"), data.metrics(sig, "valid")
         sc = score(mt, mv, cfg)
         rows.append({"score": sc, "train": mt, "valid": mv})
         if trials is not None:
             trials.log(template=t.text, slots={k: s.spec for k, s in t.slots.items()},
                        structure_key=g.structure_key(t.expr), fill=a, fill_kind="reference" if a == ref else "random",
-                       expr=node.text, alpha_id=g.alpha_id(node), score=sc, train=mt, valid=mv,
+                       expr=node.text, alpha_id=g.alpha_id(node), sign=sign, score=sc, train=mt, valid=mv,
                        eval_sec=round(time.time() - t0, 2), **log_extra)
     scores = np.array([r["score"] for r in rows], dtype=float)
 
