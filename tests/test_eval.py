@@ -127,3 +127,31 @@ def test_random_templates_are_valid():
         for a in g.sample_fills(t, 3, rng):
             g.fill(t, a)                                 # 모든 채우기가 검사를 통과
     assert len(keys) > 100
+
+
+def test_gp_operators_produce_valid_distinct_children():
+    from hte.gen.gp import GP, paths, replace
+    g = Grammar()
+    gp = GP(g, np.random.default_rng(0))
+    pop = [(gp.random_expr(), float(i)) for i in range(10)]
+    for _ in range(60):
+        c = gp.offspring(pop)
+        if c is not None:
+            g.check(c)
+    a = g.parse("ts_mean(div(close, vwap), 20)")
+    assert replace(a, (0, 1), g.parse("rank(open)")).text == "ts_mean(div(close, rank(open)), 20)"
+    assert len(paths(a)) == 4
+    for _ in range(20):
+        m = gp.point_mutation(a)
+        assert m is not None and m.text != a.text
+
+
+def test_llm_slot_conversion():
+    from hte.gen.prompts import grammar_spec, slots_from_llm
+    g = Grammar()
+    s = slots_from_llm([{"name": "$F1", "kind": "field", "info_types": ["price"], "fields": [], "scales": [], "values": []},
+                        {"name": "W1", "kind": "window", "info_types": [], "fields": [], "scales": ["mid"], "values": []}])
+    t = g.template("ts_mean($F1, $W1)", s)
+    assert t.slots["W1"].allowed == (10, 20, 60)
+    spec = grammar_spec(g)
+    assert all(op in spec for op in g.operators) and "operating_income_ttm" in spec

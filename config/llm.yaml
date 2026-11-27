@@ -1,0 +1,21 @@
+# LLM 설정. 모든 호출은 OpenAI 호환 인터페이스로 한다 (vLLM으로 옮길 때 base_url만 바꾼다).
+base_url: https://openrouter.ai/api/v1
+api_key_env: OPENROUTER_API
+
+models:
+  primary: qwen/qwen3.6-35b-a3b          # 주력 (Apache 2.0, MoE 3B 활성)
+  secondary: deepseek/deepseek-v4.1-flash  # 재현성 확인용 다른 계열
+
+defaults:
+  temperature: 0.8          # 생성(다양성 필요)
+  max_tokens: 12000         # 사고 토큰 포함
+  # 사고(reasoning) 설정. OpenRouter reasoning 옵션 그대로: {enabled: false} | {effort: low|medium|high}
+  # 끄면 1~2초, low면 4~9초 (2026-11-27 측정). 사고 여부는 나중에 ablation으로 정한다.
+  reasoning: {effort: low}
+  timeout: 180
+  retries: 3                # 네트워크·5xx 재시도
+  # OpenRouter는 같은 모델을 여러 제공업체가 서빙한다. 업체마다 양자화가 달라 결과가 흔들릴 수 있어
+  # 설정을 고정한다. 값은 OpenRouter provider routing 옵션 그대로 보낸다.
+  provider:
+    allow_fallbacks: true
+    data_collection: deny
