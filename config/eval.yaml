@@ -1,0 +1,21 @@
+# 평가 설정. 실험 전에 고정한다 (바꾸면 이전 시행과 비교할 수 없다).
+version: 1
+
+# 매매 가정: 그 주의 마지막 거래일 종가까지의 정보로 신호 → 다음 거래일 시가 진입
+# → 다음 리밸런싱 진입일 시가에 청산 (그날 정지면 직전 종가, 상장폐지면 마지막 종가)
+rebalance: weekly
+quantile: 0.2            # 롱 포트폴리오 = 신호 상위 20% 동일가중. 벤치마크 = 유니버스 동일가중
+min_names: 50            # 유효 신호 종목이 이보다 적은 리밸런싱은 건너뛴다
+nw_lags: 4               # Newey-West t값의 시차 (주)
+
+# 슬롯 채우기
+k: 5                     # 템플릿 하나당 채우기 횟수 (기준 1 + 무작위 4)
+
+# 잠정 점수 (풀 백분위 적합도를 만들기 전, 대조군 기준선과 1차 비교용).
+# score = w_train·m_train + w_valid·m_valid − gap_penalty·|m_train − m_valid|,  m = metric
+# 템플릿 점수 = K번 채운 score의 중앙값
+score:
+  metric: ir_net
+  w_train: 0.5
+  w_valid: 0.5
+  gap_penalty: 0.5

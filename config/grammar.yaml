@@ -51,6 +51,14 @@ constraints:
   min_window_fundamental: 60   # 재무 필드만 든 하위 수식의 시계열 윈도우 하한 (분기에 한 번 바뀌는 값)
   max_consts: 2             # 상수 개수 상한
 
+# 무작위 템플릿 생성 (대조군, 방식 A·B의 초기화)
+sampling:
+  depths: [2, 3]                                   # 목표 깊이를 이 중에서 고른다
+  kind_weights: {unary: 1, binary: 3, ts: 4, ts2: 1, cs: 2}
+  terminal_prob: 0.3                               # 목표 깊이 전에 리프로 끝낼 확률 (두 번째 가지에만)
+  reuse_field_slot_prob: 0.3                       # 이미 만든 필드 슬롯을 다시 쓸 확률
+  reuse_window_slot_prob: 0.2
+
 # 연산자 수치 규칙
 numeric:
   min_periods_ratio: 0.8    # 윈도우의 이 비율 이상 값이 있어야 시계열 연산 결과를 낸다

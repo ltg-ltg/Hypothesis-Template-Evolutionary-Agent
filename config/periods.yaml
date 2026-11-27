@@ -1,0 +1,14 @@
+# 구간 (DESIGN "데이터 구간과 정보 접근 규칙").
+#
+# warmup: 연산자 lookback과 재무 TTM 준비용. 성과 계산에는 쓰지 않는다.
+# train/valid: 탐색과 선택에 쓴다 (LLM이 본다).
+# test: 선택 규칙과 후보 집합이 확정된 뒤에만 연다. 탐색 중에는 계산 범위에도 넣지 않는다.
+#       end가 null이면 패널 끝까지.
+# gap_days: valid·test 구간 앞의 이 거래일 수만큼은 신호일로 쓰지 않는다.
+#           앞 구간의 마지막 보유 기간은 그 구간 안에서 끝나므로, 이것은 추가 여유다.
+warmup_start: "2014-01-01"
+segments:
+  train: {start: "2016-01-01", end: "2021-12-31"}
+  valid: {start: "2022-01-01", end: "2023-12-31"}
+  test:  {start: "2024-01-01", end: null}
+gap_days: 10

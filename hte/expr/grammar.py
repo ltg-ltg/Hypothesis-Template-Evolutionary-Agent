@@ -65,6 +65,7 @@ class Grammar:
         self.scales: dict[str, list[int]] = g["windows"]
         self.constraints: dict = g["constraints"]
         self.numeric: dict = g["numeric"]
+        self.sampling: dict = g.get("sampling", {})
         self.fields: dict[str, dict] = f["fields"]
         self.field_catalog_version = f["version"]
         self.representatives: dict[str, str] = f.get("representatives", {})
