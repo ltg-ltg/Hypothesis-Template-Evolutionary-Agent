@@ -14,8 +14,9 @@ from ..expr.nodes import ExprError, Node
 
 
 class RandomTemplateGenerator:
-    def __init__(self, grammar: Grammar, rng: np.random.Generator):
+    def __init__(self, grammar: Grammar, rng: np.random.Generator, min_combinations: int = 1):
         self.g, self.rng = grammar, rng
+        self.min_combinations = min_combinations
         self.s = grammar.sampling
         self.by_kind: dict[str, tuple[list[str], np.ndarray]] = {}
         for kind in ("unary", "binary", "ts", "ts2", "cs"):
@@ -43,9 +44,14 @@ class RandomTemplateGenerator:
                 self.n_rejected += 1
                 continue
             try:
-                return self.g.template(node, {**self._fslots, **self._wslots})
+                t = self.g.template(node, {**self._fslots, **self._wslots})
             except ExprError:
                 self.n_rejected += 1
+                continue
+            if t.n_combinations() < self.min_combinations:
+                self.n_rejected += 1
+                continue
+            return t
         raise RuntimeError("무작위 템플릿 생성 실패 (설정을 확인)")
 
     def _leaf(self) -> Node:

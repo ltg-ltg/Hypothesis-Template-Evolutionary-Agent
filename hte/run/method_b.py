@@ -49,7 +49,7 @@ def main() -> None:
     data = EvalData.build(panels)
     ev = Evaluator.from_panels(g, panels, rows=data.rows)
     llm = LLM.from_config(args.role, run_id=run_id)
-    gen = LLMTemplateGeneratorB(g, llm)
+    gen = LLMTemplateGeneratorB(g, llm, min_combinations=cfg["min_fill_combinations"])
     trials = TrialLog(run_id, "B")
     rng = np.random.default_rng(args.seed)
 
@@ -70,7 +70,8 @@ def main() -> None:
             if trials.n >= args.budget:
                 break
             t0 = time.time()
-            r = evaluate_template(t, g, ev, data, cfg, rng, trials, round=round_, model=llm.model)
+            r = evaluate_template(t, g, ev, data, cfg, rng, trials, max_fills=args.budget - trials.n,
+                                  round=round_, model=llm.model)
             t_eval += time.time() - t0
             history.append({"order": len(history), "round": round_, "template": t.text,
                             "slots": {k: s.spec for k, s in t.slots.items()}, **{k: v for k, v in r.items() if k != "template"}})

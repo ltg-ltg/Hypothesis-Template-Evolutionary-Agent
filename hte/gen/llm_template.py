@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
+from ..eval.template_eval import check_fill_space
 from ..expr.grammar import Grammar, Template
 from ..expr.nodes import ExprError
 from ..llm.client import LLM
@@ -33,9 +34,11 @@ class GenStats:
 
 
 class LLMTemplateGeneratorB:
-    def __init__(self, grammar: Grammar, llm: LLM, repair_rounds: int = 2):
+    def __init__(self, grammar: Grammar, llm: LLM, repair_rounds: int = 2, min_combinations: int = 1):
         self.g, self.llm, self.repair_rounds = grammar, llm, repair_rounds
-        self.system = SYSTEM_B.format(spec=grammar_spec(grammar), rules=TEMPLATE_RULES)
+        self.min_combinations = min_combinations
+        self.system = SYSTEM_B.format(spec=grammar_spec(grammar),
+                                    rules=TEMPLATE_RULES.format(min_comb=min_combinations))
         self.stats = GenStats()
 
     def _feedback(self, history: list[dict], n_best: int = 12, n_recent: int = 8) -> str:
@@ -67,6 +70,7 @@ class LLMTemplateGeneratorB:
                 self.stats.returned += round_ == 0
                 try:
                     t = self.g.template(item["expr"], slots_from_llm(item["slots"]))
+                    check_fill_space(t, self.min_combinations)
                 except (ExprError, KeyError, TypeError, ValueError) as e:
                     errors.append((item, str(e)))
                     continue

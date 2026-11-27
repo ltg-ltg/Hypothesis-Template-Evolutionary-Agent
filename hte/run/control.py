@@ -11,8 +11,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -28,11 +30,15 @@ from ..gen.random_template import RandomTemplateGenerator
 
 log = logging.getLogger("hte.control")
 OUT_DIR = ROOT / "artifacts" / "control"
+RUNS_DIR = ROOT / "artifacts" / "runs"
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=500, help="무작위 템플릿 수")
+    ap.add_argument("--budget", type=int, default=None, help="평가 예산 (주면 시행 수로 멈춘다: 방식 R)")
+    ap.add_argument("--method", default="control", help="control = 대조군 기준선, R = 무작위 탐색 방식")
+    ap.add_argument("--out-dir", default=None)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--run-id", default=None)
     args = ap.parse_args()
@@ -44,20 +50,27 @@ def main() -> None:
     data = EvalData.build(panels)
     ev = Evaluator.from_panels(g, panels, rows=data.rows)
     rng = np.random.default_rng(args.seed)
-    gen = RandomTemplateGenerator(g, rng)
-    trials = TrialLog(run_id, "control")
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / f"{run_id}.parquet"
+    gen = RandomTemplateGenerator(g, rng, min_combinations=cfg["min_fill_combinations"])
+    trials = TrialLog(run_id, args.method)
+    out_dir = Path(args.out_dir) if args.out_dir else (OUT_DIR if args.method == "control" else RUNS_DIR / run_id)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / (f"{run_id}.parquet" if args.method == "control" else "templates.parquet")
+    n_max = args.n if args.budget is None else 10 ** 9
 
     rows, t0 = [], time.time()
-    for i in range(args.n):
+    for i in range(n_max):
+        if args.budget is not None and trials.n >= args.budget:
+            break
         t = gen.generate()
-        rows.append({"idx": i, **evaluate_template(t, g, ev, data, cfg, rng, trials, seed=args.seed)})
+        left = None if args.budget is None else args.budget - trials.n
+        r = evaluate_template(t, g, ev, data, cfg, rng, trials, max_fills=left, seed=args.seed)
+        rows.append({"idx": i, "order": i, "slots": json.dumps({k: s.spec for k, s in t.slots.items()}), **r})
         if (i + 1) % 10 == 0 or i + 1 == args.n:
             pd.DataFrame(rows).to_parquet(out, index=False)
             sc = pd.Series([r["score"] for r in rows])
             log.info("%d/%d 템플릿, 시행 %d회, %.0fs. 점수 중앙값 %.3f, 상위 10%% %.3f",
                      i + 1, args.n, trials.n, time.time() - t0, sc.median(), sc.quantile(0.9))
+    pd.DataFrame(rows).to_parquet(out, index=False)
     sc = pd.Series([r["score"] for r in rows]).dropna()
     log.info("완료 → %s. 점수 분위: %s", out,
              {q: round(float(sc.quantile(q)), 3) for q in (0.5, 0.9, 0.95, 0.99)})

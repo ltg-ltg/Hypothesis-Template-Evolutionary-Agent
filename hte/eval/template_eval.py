@@ -10,14 +10,29 @@ import numpy as np
 
 from ..expr.evaluate import Evaluator
 from ..expr.grammar import Grammar, Template
+from ..expr.nodes import ExprError
 from .metrics import EvalData, score
 from .trials import TrialLog
 
 
+def check_fill_space(t: Template, min_combinations: int) -> None:
+    """슬롯 조합 수 하한. 조합이 너무 적으면 K번 채우기의 중앙값이 강건성 검사 역할을 못 한다."""
+    n = t.n_combinations()
+    if n < min_combinations:
+        sizes = {f"${k}": len(s.allowed) for k, s in t.slots.items()}
+        raise ExprError(f"슬롯 조합이 {n}개뿐이다 (하한 {min_combinations}, 슬롯별 허용 값 수 {sizes}). "
+                        "필드 슬롯에 같은 정보 유형의 필드를 여러 개 주거나 윈도우 슬롯의 허용 목록을 넓혀라")
+
+
 def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cfg: dict,
-                      rng: np.random.Generator, trials: TrialLog | None = None, **log_extra) -> dict:
-    """템플릿 하나를 K번 채워 평가한다. 채우기마다 시행 로그에 남긴다."""
-    fills = g.sample_fills(t, cfg["k"], rng)
+                      rng: np.random.Generator, trials: TrialLog | None = None, max_fills: int | None = None,
+                      **log_extra) -> dict:
+    """템플릿 하나를 K번 채워 평가한다. 채우기마다 시행 로그에 남긴다.
+
+    max_fills: 남은 평가 예산. K보다 작으면 그만큼만 채운다 (예산 초과 방지).
+    """
+    k = cfg["k"] if max_fills is None else max(0, min(cfg["k"], max_fills))
+    fills = g.sample_fills(t, k, rng) if k > 0 else []
     rows = []
     for i, a in enumerate(fills):
         t0 = time.time()

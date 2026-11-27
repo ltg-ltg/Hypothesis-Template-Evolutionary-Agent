@@ -29,8 +29,9 @@ class LLMError(RuntimeError):
 
 class LLM:
     def __init__(self, model: str, base_url: str, api_key: str, defaults: dict, run_id: str | None = None,
-                 log_dir: Path | None = None):
+                 log_dir: Path | None = None, provider: dict | None = None):
         self.model, self.base_url, self.api_key, self.defaults = model, base_url.rstrip("/"), api_key, defaults
+        self.provider = provider
         self.run_id = run_id
         self.log_path = (log_dir or CALLS_DIR) / f"{run_id}.jsonl" if run_id else None
         self.totals = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "cost": 0.0, "seconds": 0.0}
@@ -42,7 +43,9 @@ class LLM:
         key = os.environ.get(cfg["api_key_env"])
         if not key:
             raise LLMError(f".env에 {cfg['api_key_env']}가 없다")
-        return cls(model or cfg["models"][role], cfg["base_url"], key, cfg["defaults"], run_id)
+        model = model or cfg["models"][role]
+        return cls(model, cfg["base_url"], key, cfg["defaults"], run_id,
+                   provider=(cfg.get("providers") or {}).get(model))
 
     def chat(self, messages: list[dict], *, json_schema: dict | None = None, schema_name: str = "output",
              temperature: float | None = None, max_tokens: int | None = None, seed: int | None = None,
@@ -51,8 +54,8 @@ class LLM:
         body = {"model": self.model, "messages": messages,
                 "temperature": d["temperature"] if temperature is None else temperature,
                 "max_tokens": max_tokens or d["max_tokens"], "usage": {"include": True}}
-        if d.get("provider"):
-            body["provider"] = d["provider"]
+        if self.provider:
+            body["provider"] = self.provider
         if d.get("reasoning") is not None:
             body["reasoning"] = d["reasoning"]
         if seed is not None:

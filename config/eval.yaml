@@ -10,6 +10,7 @@ nw_lags: 4               # Newey-West t값의 시차 (주)
 
 # 슬롯 채우기
 k: 5                     # 템플릿 하나당 채우기 횟수 (기준 1 + 무작위 4)
+min_fill_combinations: 3 # 템플릿 슬롯 조합 수 하한. 대조군·LLM 템플릿에 같이 적용한다
 
 # 잠정 점수 (풀 백분위 적합도를 만들기 전, 대조군 기준선과 1차 비교용).
 # score = w_train·m_train + w_valid·m_valid − gap_penalty·|m_train − m_valid|,  m = metric

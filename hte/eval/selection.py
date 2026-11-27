@@ -1,0 +1,154 @@
+"""최종 후보 선택 (docs/comparison_protocol.md 2·3절). 학습·검증 정보만 쓴다.
+
+실행 하나의 시행 로그 → 후보(템플릿 또는 GP 수식) → 통과 기준 → 상관 중복 제거 → 상위 k.
+"""
+from __future__ import annotations
+
+import glob
+import hashlib
+import json
+import warnings
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+
+from ..config import ROOT
+from ..expr.evaluate import Evaluator
+from ..expr.grammar import Grammar
+from ..expr.ops import Ops
+from .metrics import EvalData, nw_t, signal_corr
+from .trials import TRIALS_DIR
+
+SELECT_SEGMENTS = ("train", "valid")
+
+
+def control_threshold(pattern: str, n_trials: int, cap: float) -> tuple[float, float, int]:
+    """대조군 템플릿 점수 분포의 q 분위. q = min(cap, 1 − 1/N). 반환: (기준, q, 대조군 템플릿 수)."""
+    files = sorted(glob.glob(str(ROOT / "artifacts" / "control" / f"{pattern}.parquet")))
+    if not files:
+        raise FileNotFoundError(f"대조군 파일이 없다: artifacts/control/{pattern}.parquet")
+    scores = pd.concat([pd.read_parquet(f) for f in files])["score"].dropna()
+    q = min(cap, 1 - 1 / max(n_trials, 2))
+    return float(scores.quantile(q)), q, len(scores)
+
+
+def load_trials(run_id: str) -> pd.DataFrame:
+    path = TRIALS_DIR / f"{run_id}.jsonl"
+    return pd.DataFrame([json.loads(line) for line in path.open(encoding="utf-8")])
+
+
+def candidates_from_trials(trials: pd.DataFrame) -> pd.DataFrame:
+    """후보 표: candidate_key, kind(template|formula), template, slots, fills[(expr, score)], score."""
+    rows = []
+    sc = trials["score"].astype(float)
+    trials = trials.assign(score=sc)
+    if "template" in trials and trials["template"].notna().any():
+        trials = trials.assign(_key=trials["template"] + "|" + trials["slots"].map(lambda s: json.dumps(s, sort_keys=True)))
+        for key, grp in trials.groupby("_key", sort=False):
+            fills = list(zip(grp["expr"], grp["score"]))
+            rows.append({"candidate_key": key, "kind": "template", "template": grp["template"].iloc[0],
+                         "slots": grp["slots"].iloc[0], "structure_key": grp["structure_key"].iloc[0],
+                         "fills": fills, "n_fills": len(fills),
+                         "score": float(np.nanmedian(grp["score"])) if grp["score"].notna().any() else np.nan,
+                         "first_trial": int(grp["trial"].min())})
+    else:
+        for _, r in trials.drop_duplicates("alpha_id").iterrows():
+            rows.append({"candidate_key": r["alpha_id"], "kind": "formula", "template": None, "slots": None,
+                         "structure_key": r["structure_key"], "fills": [(r["expr"], r["score"])], "n_fills": 1,
+                         "score": r["score"], "first_trial": int(r["trial"])})
+    return pd.DataFrame(rows)
+
+
+def candidate_id(exprs: list[str]) -> str:
+    return hashlib.sha1("\n".join(sorted(exprs)).encode()).hexdigest()[:12]
+
+
+@dataclass
+class Adopted:
+    exprs: list[str]
+    signal: np.ndarray
+    metrics: dict = field(default_factory=dict)
+    t_combined: float = float("nan")
+    reb_ranks: np.ndarray | None = None
+
+
+def adopted_signal(exprs: list[str], g: Grammar, ev: Evaluator, ops: Ops) -> np.ndarray:
+    """채우기 신호들의 횡단면 순위 동일가중 평균 (하나면 그대로)."""
+    sigs = [ev.evaluate(g.parse(e)) for e in exprs]
+    if len(sigs) == 1:
+        return sigs[0]
+    ranks = np.stack([ops.rank(s.astype(np.float64)) for s in sigs])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)      # 모든 채우기가 결측인 칸
+        return np.nanmean(ranks, axis=0).astype(np.float32)
+
+
+def evaluate_adopted(exprs: list[str], g: Grammar, ev: Evaluator, data: EvalData, ops: Ops,
+                     segments=SELECT_SEGMENTS, lags: int = 4) -> Adopted:
+    sig = adopted_signal(exprs, g, ev, ops)
+    a = Adopted(exprs, sig)
+    series = []
+    for seg in segments:
+        m, s = data.metrics(sig, seg, return_series=True)
+        a.metrics[seg] = m
+        if s is not None:
+            series.append(s["excess_net"].to_numpy())
+    if series:
+        a.t_combined = nw_t(np.concatenate(series), lags)
+    a.reb_ranks = np.vstack([data.signal_at_rebalances(sig, seg) for seg in segments])
+    return a
+
+
+def select_run(run_id: str, method: str, g: Grammar, ev: Evaluator, data: EvalData, protocol: dict,
+               log=print) -> dict:
+    sel_cfg, ctl = protocol["selection"], protocol["control"]
+    trials = load_trials(run_id)
+    tau, q, n_ctl = control_threshold(ctl["runs"], len(trials), ctl["quantile_cap"])
+    cands = candidates_from_trials(trials).sort_values(["score", "first_trial"], ascending=[False, True])
+    ops = Ops(g.numeric["min_periods_ratio"], g.numeric["min_cs_count"])
+    records, chosen = [], []
+    for _, c in cands.iterrows():
+        rec = {k: c[k] for k in ("candidate_key", "kind", "template", "slots", "structure_key", "n_fills")}
+        rec["score"] = None if not np.isfinite(c["score"]) else float(c["score"])
+        if not (np.isfinite(c["score"]) and c["score"] >= tau):
+            continue                                   # 통과 기준 미달 후보는 기록하지 않는다 (시행 로그에 있다)
+        use = [e for e, s in c["fills"] if s == s and s >= tau]
+        a = evaluate_adopted(use, g, ev, data, ops, lags=data.cfg["nw_lags"])
+        rec.update({"candidate_id": candidate_id(use), "adopted_exprs": use, "t_combined": a.t_combined,
+                    "coverage_valid": a.metrics["valid"].get("coverage"),
+                    "ir_net_train": a.metrics["train"].get("ir_net"), "ir_net_valid": a.metrics["valid"].get("ir_net")})
+        if not (np.isfinite(a.t_combined) and a.t_combined >= sel_cfg["min_t"]):
+            rec["status"] = "fail_t"
+        elif (rec["coverage_valid"] or 0) < sel_cfg["min_coverage"]:
+            rec["status"] = "fail_coverage"
+        else:
+            corrs = [abs(signal_corr(a.reb_ranks, b.reb_ranks)) for b in chosen]
+            rec["max_corr_selected"] = max(corrs) if corrs else None
+            if corrs and max(corrs) >= sel_cfg["max_corr"]:
+                rec["status"] = "dup_corr"
+            elif len(chosen) >= sel_cfg["top_k"]:
+                rec["status"] = "pass_not_top_k"
+            else:
+                rec["status"] = "selected"
+                chosen.append(a)
+        records.append(rec)
+        log(f"  {rec['status']:15} 점수 {rec['score']:+.3f} t {a.t_combined:5.2f} | {c['template'] or use[0]}")
+    out = {"protocol_version": protocol["version"], "run_id": run_id, "method": method,
+           "n_trials": len(trials), "n_candidates": len(cands), "threshold": tau, "threshold_quantile": q,
+           "n_control_templates": n_ctl, "n_pass_score": len(records),
+           "n_selected": sum(r["status"] == "selected" for r in records), "candidates": records}
+    return out
+
+
+def freeze(selection: dict) -> dict:
+    body = json.dumps(selection, ensure_ascii=False, sort_keys=True, default=_json_default)
+    return {**selection, "sha256": hashlib.sha256(body.encode()).hexdigest()}
+
+
+def _json_default(o):
+    if isinstance(o, (np.floating,)):
+        return float(o) if np.isfinite(o) else None
+    if isinstance(o, np.integer):
+        return int(o)
+    raise TypeError(type(o))
