@@ -269,6 +269,13 @@ class Grammar:
         self.check(node)
         return node
 
+    def valid_fill(self, t: Template, assignment: dict) -> bool:
+        try:
+            self.fill(t, assignment)
+            return True
+        except ExprError:
+            return False
+
     def reference_fill(self, t: Template) -> dict:
         """기준 슬롯: 필드는 정보 유형의 대표 필드, 윈도우는 허용 목록의 중앙 원소.
 
@@ -288,14 +295,21 @@ class Grammar:
 
     def sample_fills(self, t: Template, k: int, rng: np.random.Generator, include_reference: bool = True,
                      max_tries: int = 200) -> list[dict]:
-        """서로 다른 채우기 최대 k개. 첫 번째는 기준 채우기 (include_reference)."""
+        """서로 다른 채우기 최대 k개. 첫 번째는 기준 채우기 (include_reference, 검사를 통과할 때).
+
+        검사(단위·윈도우 하한)를 통과하지 못하는 조합은 건너뛴다. 한 슬롯에 가격·재무 필드가 섞이면
+        재무 필드 + 짧은 윈도우 같은 조합이 무효가 될 수 있다. 검사는 고르는 시점에 해서, 무효 조합을 만나지
+        않는 템플릿은 난수 소비와 결과가 이전과 같다.
+        """
         fills: list[dict] = []
         seen = set()
 
         def add(a: dict) -> None:
             key = tuple(sorted(a.items()))
-            if key not in seen:
-                seen.add(key)
+            if key in seen:
+                return
+            seen.add(key)
+            if self.valid_fill(t, a):
                 fills.append(a)
 
         if include_reference:

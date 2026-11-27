@@ -230,3 +230,12 @@ def test_evaluator_masks_universe_and_caches():
     n = ev.n_computed
     ev.evaluate(G.parse("zscore(ts_mean(close, 5))"))
     assert ev.n_computed == n + 1          # ts_mean(close, 5)는 캐시에서
+
+
+def test_mixed_source_slot_skips_invalid_fills():
+    """가격·재무 필드가 섞인 슬롯: 재무 필드 + 짧은 윈도우 조합은 건너뛴다."""
+    t = G.template("ts_rank($F1, $W1)", {"F1": {"fields": ["assets", "market_cap"]}, "W1": {"values": [10, 20, 120]}})
+    fills = G.sample_fills(t, 6, np.random.default_rng(0))
+    assert fills and all(G.valid_fill(t, f) for f in fills)
+    assert {"F1": "assets", "W1": 10} not in fills and {"F1": "assets", "W1": 120} in fills
+    assert len(fills) == 4                       # 유효 조합 전부 (6개 중 2개 무효)

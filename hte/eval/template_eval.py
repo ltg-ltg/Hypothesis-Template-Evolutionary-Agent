@@ -33,6 +33,7 @@ def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cf
     """
     k = cfg["k"] if max_fills is None else max(0, min(cfg["k"], max_fills))
     fills = g.sample_fills(t, k, rng) if k > 0 else []
+    ref = g.reference_fill(t)
     rows = []
     for i, a in enumerate(fills):
         t0 = time.time()
@@ -43,7 +44,7 @@ def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cf
         rows.append({"score": sc, "train": mt, "valid": mv})
         if trials is not None:
             trials.log(template=t.text, slots={k: s.spec for k, s in t.slots.items()},
-                       structure_key=g.structure_key(t.expr), fill=a, fill_kind="reference" if i == 0 else "random",
+                       structure_key=g.structure_key(t.expr), fill=a, fill_kind="reference" if a == ref else "random",
                        expr=node.text, alpha_id=g.alpha_id(node), score=sc, train=mt, valid=mv,
                        eval_sec=round(time.time() - t0, 2), **log_extra)
     scores = np.array([r["score"] for r in rows], dtype=float)

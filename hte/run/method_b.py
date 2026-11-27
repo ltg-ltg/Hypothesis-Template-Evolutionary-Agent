@@ -24,6 +24,7 @@ from ..eval.template_eval import evaluate_template
 from ..eval.trials import TrialLog
 from ..expr.evaluate import Evaluator
 from ..expr.grammar import Grammar
+from ..expr.nodes import ExprError
 from ..gen.llm_template import LLMTemplateGeneratorB
 from ..llm.client import LLM
 
@@ -70,8 +71,12 @@ def main() -> None:
             if trials.n >= args.budget:
                 break
             t0 = time.time()
-            r = evaluate_template(t, g, ev, data, cfg, rng, trials, max_fills=args.budget - trials.n,
-                                  round=round_, model=llm.model)
+            try:
+                r = evaluate_template(t, g, ev, data, cfg, rng, trials, max_fills=args.budget - trials.n,
+                                      round=round_, model=llm.model)
+            except ExprError as e:                      # 템플릿 하나의 오류로 실행 전체를 멈추지 않는다
+                log.warning("템플릿 평가 실패, 건너뛴다: %s (%s)", t.text, e)
+                continue
             t_eval += time.time() - t0
             history.append({"order": len(history), "round": round_, "template": t.text,
                             "slots": {k: s.spec for k, s in t.slots.items()}, **{k: v for k, v in r.items() if k != "template"}})
