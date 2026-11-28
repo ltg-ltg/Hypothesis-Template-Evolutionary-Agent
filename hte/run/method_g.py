@@ -3,6 +3,7 @@
     python -m hte.run.method_g --budget 200 --seed 0 --task-bandit        # G1 = E + 작업 선택
     python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --replan   # G2 = G1 + 실패 원인 기반 재계획
     python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --replan --budget-alloc   # G3 = G2 + 예산 배분
+    python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --staged-k   # H1 = G1 + 단계별 K (5단계)
 
 G1 (작업 선택): E의 고정 규칙(라운드마다 변이 2 + 교차 1, 정체 시 새 가설)을 밴딧으로 바꾼다.
     자식 자리마다 계통을 고르고(E와 같은 계통 가중), 그 계통의 최근 개선 여부로 맥락을 정한 뒤
@@ -20,6 +21,10 @@ G3 (예산 배분, config/adaptive.yaml의 budget): 진화 라운드의 자식 �
     활용 자리는 밴딧이 변이·교차 중에서 고른다 (밴딧의 새 가설 팔은 쓰지 않는다). G2 재계획은 그대로.
     계통 종료: 마지막 개선 이후 계통 최고를 못 넘은 자식이 연속 3개이고 계통 최고가 τ 미만이면 부모로 고르지 않는다.
     G2 슬롯 불안정 규칙의 결함 보완: 부모 조합 수를 줄일 수 없으면 '줄이기' 검사 없이 슬롯 변이만 강제한다.
+
+H1 (단계별 K, config/longrun.yaml의 staged_k): 5단계는 G1 위에 쌓는다 (G2·G3는 쓰지 않는다).
+    템플릿마다 먼저 3번 채우고, 그 중앙값이 τ 이상이면 8번까지 더 채운다. 점수는 모든 채우기의 중앙값.
+    τ 판정은 항상 8번 채운 중앙값으로 한다 (E·G의 5번보다 엄격). 떨어지는 템플릿은 3번만 써서 예산을 아낀다.
 
 아래는 E의 설명이다.
 
@@ -83,6 +88,7 @@ def main() -> None:
     ap.add_argument("--task-bandit", action="store_true", help="G1: 작업 선택 밴딧")
     ap.add_argument("--replan", action="store_true", help="G2: 실패 원인 기반 재계획 (--task-bandit 필요)")
     ap.add_argument("--budget-alloc", action="store_true", help="G3: 탐색 예산 배분·계통 종료 (--replan 필요)")
+    ap.add_argument("--staged-k", action="store_true", help="H1: 단계별 K")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
@@ -109,6 +115,12 @@ def main() -> None:
     bcfg = load_yaml("adaptive.yaml")["budget"] if args.budget_alloc else None
     alloc_log: list[dict] = []
     lin_fail: dict[int, int] = {}
+    staged = None
+    if args.staged_k:
+        sk = load_yaml("longrun.yaml")["staged_k"]
+        if sk["promote"] != "tau":
+            raise ValueError(sk["promote"])
+        staged = (int(sk["k0"]), int(sk["k_max"]), float(tau))
     replans: list[dict] = []
     replan_out: list[dict] = []                   # 평가까지 간 재계획 자식 (보상 기록)
     bandit = TaskBandit(np.random.default_rng(args.seed + 7919))   # 밴딧 난수는 채우기 난수와 분리
@@ -129,7 +141,7 @@ def main() -> None:
     def evaluate(h, t, fidelity, op, parents, round_, rationale=""):
         try:
             r = evaluate_template(t, g, ev, data, cfg, rng, trials, max_fills=args.budget - trials.n, sign=h.sign,
-                                  details=True, round=round_, model=llm.model, hypothesis=hypothesis_record(h),
+                                  details=True, staged=staged, round=round_, model=llm.model, hypothesis=hypothesis_record(h),
                                   fidelity=fidelity, op=op, parents=parents)
         except ExprError as e:
             log.warning("템플릿 평가 실패, 건너뛴다: %s (%s)", t.text, e)
@@ -308,7 +320,9 @@ def main() -> None:
 
     s = cgen.stats
     summary = {"run_id": run_id, "method": "G", "devices": {"task_bandit": args.task_bandit, "replan": args.replan,
-                                                            "budget_alloc": args.budget_alloc},
+                                                            "budget_alloc": args.budget_alloc, "staged_k": args.staged_k},
+               "staged_k": {"promoted": sum(1 for p in pool if p.get("promoted")),
+                            "not_promoted": sum(1 for p in pool if p.get("promoted") is False)} if staged else None,
                "budget_alloc": {"rounds": alloc_log, "terminated": sorted(dm.terminated),
                                 "explore_children": sum(1 for p in pool if p.get("slot") == "explore")}
                if bcfg is not None else None,
