@@ -4,3 +4,7 @@ staged_k:                       # H1: 단계별 K
   k0: 3                         # 먼저 채우는 수 (기준 채우기 포함)
   k_max: 8                      # 승격되면 여기까지 채운다
   promote: tau                  # 승격 기준: k0개 중앙값 ≥ 대조군 기준 τ (= 통과 판정은 항상 k_max개 중앙값으로 한다)
+
+proposal_diversity:             # H2: 제안 단계 다양성 (G1_d 위, H1은 쓰지 않는다). 초기화 뒤의 모든 새 가설 제안에 적용
+  enabled: true                 # 규칙은 hte/gen/proposal.py 머리말. 따르지 않은 가설은 한 번 다시 요청한다
+  retries: 1

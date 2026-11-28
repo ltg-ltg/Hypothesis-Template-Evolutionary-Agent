@@ -185,7 +185,8 @@ class LLMHypothesisGeneratorC:
         return "\n".join(out)
 
     def propose(self, n: int, history: list[dict], round_: int, categories: list[str] | None,
-                seed: int | None) -> list[Hypothesis]:
+                seed: int | None, directive: str = "") -> list[Hypothesis]:
+        """directive: H2 이후 제안 단계 목표 (카테고리·정보 유형 조합). 비어 있으면 이전과 같은 프롬프트."""
         self.stats.hyp_requested += n
         if categories:
             ask = (f"새 가설 {len(categories)}개를 세워라. 카테고리는 차례로 {', '.join(categories)} 이다. "
@@ -194,7 +195,7 @@ class LLMHypothesisGeneratorC:
             ask = (f"새 가설 {n}개를 세워라. 위 가설과 겹치지 않게, 서로도 다르게. "
                    "점수가 높은 가설을 다듬거나 새로운 메커니즘을 시도해도 된다.")
         msgs = [{"role": "system", "content": self.sys_hyp},
-                {"role": "user", "content": f"{self._feedback(history)}\n\n{ask}"}]
+                {"role": "user", "content": f"{self._feedback(history)}\n\n{ask}{directive}"}]
         try:
             items = json.loads(self.llm.chat(msgs, json_schema=self.hyp_schema, schema_name="hypotheses",
                                              seed=seed, tag="hypotheses"))["hypotheses"]
@@ -233,7 +234,9 @@ class LLMHypothesisGeneratorC:
             raise ExprError(f"윈도우 중 하나 이상은 가설의 시간 척도 {h.horizon}={sorted(horizon)} 값을 허용해야 한다 "
                             "(재무 필드만 쓰는 시계열 연산은 60 이상이라 short가 안 된다. 그럴 땐 가설에 맞게 구조를 바꿔라)")
 
-    def translate(self, hyps: list[Hypothesis], seen: set[str], seed: int | None) -> list[tuple[Hypothesis, Template]]:
+    def translate(self, hyps: list[Hypothesis], seen: set[str], seed: int | None,
+                  extra_check=None) -> list[tuple[Hypothesis, Template]]:
+        """extra_check(h, t): H2 이후 추가 검사. 실패하면 ExprError (수정 요청에 들어간다)."""
         by_id = {h.id: h for h in hyps}
         listing = "\n".join(f"- hypothesis_id {h.id}: {h.brief()}\n  메커니즘: {h.mechanism}" for h in hyps)
         msgs = [{"role": "system", "content": self.sys_trans},
@@ -251,6 +254,8 @@ class LLMHypothesisGeneratorC:
                     t = self.g.template(item["expr"], slots_from_llm(item["slots"]))
                     check_fill_space(t, self.min_combinations)
                     self._check_rules(h, t)
+                    if extra_check is not None:
+                        extra_check(h, t)
                 except (ExprError, KeyError, TypeError, ValueError) as e:
                     errors.append((hid, item, str(e)))
                     continue

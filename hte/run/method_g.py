@@ -4,6 +4,7 @@
     python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --replan   # G2 = G1 + 실패 원인 기반 재계획
     python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --replan --budget-alloc   # G3 = G2 + 예산 배분
     python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --staged-k   # H1 = G1 + 단계별 K (5단계)
+    python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --proposal-div   # H2 = G1 + 제안 단계 다양성
 
 G1 (작업 선택): E의 고정 규칙(라운드마다 변이 2 + 교차 1, 정체 시 새 가설)을 밴딧으로 바꾼다.
     자식 자리마다 계통을 고르고(E와 같은 계통 가중), 그 계통의 최근 개선 여부로 맥락을 정한 뒤
@@ -25,6 +26,10 @@ G3 (예산 배분, config/adaptive.yaml의 budget): 진화 라운드의 자식 �
 H1 (단계별 K, config/longrun.yaml의 staged_k): 5단계는 G1 위에 쌓는다 (G2·G3는 쓰지 않는다).
     템플릿마다 먼저 3번 채우고, 그 중앙값이 τ 이상이면 8번까지 더 채운다. 점수는 모든 채우기의 중앙값.
     τ 판정은 항상 8번 채운 중앙값으로 한다 (E·G의 5번보다 엄격). 떨어지는 템플릿은 3번만 써서 예산을 아낀다.
+
+H2 (제안 단계 다양성, hte/gen/proposal.py): G1 위 (H1은 쓰지 않는다). 초기화 뒤 새 가설을 제안할 때마다
+    (밴딧의 새 가설, E의 카테고리 초과 주입) 목표를 준다: 활성 풀에서 가장 적은 카테고리 + 아직 함께 쓴 적 없는
+    정보 유형 쌍. 가설과 템플릿이 목표를 따르는지 코드가 검사하고, 가설이 어기면 한 번 다시 요청한다.
 
 아래는 E의 설명이다.
 
@@ -61,6 +66,7 @@ from ..gen.adaptive import TaskBandit, lineage_context, reward
 from ..gen.diagnostics import Diagnoser, ReflectionMemory, most_similar
 from ..gen.diversity import DiversityManager
 from ..gen.evolve import LLMEvolverD
+from ..gen.proposal import ProposalTargeter
 from ..gen.replan import Replanner
 from ..gen.hypothesis import LLMHypothesisGeneratorC, hypothesis_record
 from ..gen.prompts import slots_to_text
@@ -89,6 +95,7 @@ def main() -> None:
     ap.add_argument("--replan", action="store_true", help="G2: 실패 원인 기반 재계획 (--task-bandit 필요)")
     ap.add_argument("--budget-alloc", action="store_true", help="G3: 탐색 예산 배분·계통 종료 (--replan 필요)")
     ap.add_argument("--staged-k", action="store_true", help="H1: 단계별 K")
+    ap.add_argument("--proposal-div", action="store_true", help="H2: 제안 단계 다양성")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
@@ -127,6 +134,10 @@ def main() -> None:
     lineage_best: dict[int, list[float]] = {}
     rng = np.random.default_rng(args.seed)
     dm = DiversityManager(g, rng)
+    targeter, pd_cfg, pd_log = None, None, []
+    if args.proposal_div:
+        pd_cfg = load_yaml("longrun.yaml")["proposal_diversity"]
+        targeter = ProposalTargeter(g, cgen.categories, np.random.default_rng(args.seed + 104729))
     init_queue = [c for c in cgen.categories if c != "other"]
     rng.shuffle(init_queue)
     if args.init_rounds is not None:
@@ -158,6 +169,8 @@ def main() -> None:
         ind["max_corr"], ind["similar"] = most_similar(r["reb_ranks"], pool)
         ind["failure"] = diag.classify(r, ind["max_corr"])
         pool.append(ind)
+        if targeter is not None:
+            targeter.observe(h)
         memory.add(ind)
         ind["dedupe"] = dm.add(ind)
         c_history.append({"hypothesis_id": h.id, "hypothesis_brief": h.brief(), "score": r["score"]})
@@ -169,8 +182,23 @@ def main() -> None:
         return p["score"] if p["score"] == p["score"] else -np.inf
 
     def inject(round_, seed, category):
-        hyps = cgen.propose(1, c_history, round_, [category] if category else None, seed)
-        pairs = cgen.translate(hyps, seen, seed)[:1] if hyps else []
+        if targeter is None:
+            hyps = cgen.propose(1, c_history, round_, [category] if category else None, seed)
+            pairs = cgen.translate(hyps, seen, seed)[:1] if hyps else []
+        else:                                             # H2: 목표를 주고 따르는지 검사한다
+            cat, pair = targeter.target(dm.active, category)
+            d = targeter.directive(cat, pair)
+            hyps, tries = [], 0
+            for r in range(pd_cfg["retries"] + 1):
+                tries += 1
+                extra = "" if r == 0 else "\n이전 제안이 목표(카테고리·두 정보 유형)를 따르지 않았다. 반드시 따르라."
+                hyps = [h for h in cgen.propose(1, c_history, round_, [cat], seed + 997 * r, d + extra)
+                        if targeter.hyp_ok(h, cat, pair)]
+                if hyps:
+                    break
+            pairs = cgen.translate(hyps, seen, seed, targeter.template_check(pair))[:1] if hyps else []
+            pd_log.append({"round": round_, "category": cat, "pair": list(pair) if pair else None,
+                           "hyp_ok": bool(hyps), "tries": tries, "translated": bool(pairs)})
         forb = dm.forbidden()
         ok = []
         for h, t in pairs:
@@ -320,7 +348,13 @@ def main() -> None:
 
     s = cgen.stats
     summary = {"run_id": run_id, "method": "G", "devices": {"task_bandit": args.task_bandit, "replan": args.replan,
-                                                            "budget_alloc": args.budget_alloc, "staged_k": args.staged_k},
+                                                            "budget_alloc": args.budget_alloc, "staged_k": args.staged_k,
+                                                            "proposal_div": args.proposal_div},
+               "proposal_div": {"requests": len(pd_log), "hyp_ok": sum(r["hyp_ok"] for r in pd_log),
+                                "translated": sum(r["translated"] for r in pd_log),
+                                "retried": sum(r["tries"] > 1 for r in pd_log),
+                                "pairs_used": len(targeter.used), "pairs_total": len(g.info_types) * (len(g.info_types) - 1) // 2,
+                                "log": pd_log} if targeter else None,
                "staged_k": {"promoted": sum(1 for p in pool if p.get("promoted")),
                             "not_promoted": sum(1 for p in pool if p.get("promoted") is False)} if staged else None,
                "budget_alloc": {"rounds": alloc_log, "terminated": sorted(dm.terminated),
