@@ -82,3 +82,40 @@ def test_crossover_info_type_union():
     child = evo.crossover(P, P2, "", 5, set(), 0)
     assert child is not None and child.op == "crossover" and child.parents == [0, 1]
     assert "합집합" not in json.dumps(evo.stats["errors"]) and "volume" in llm.calls[1][1][-1]["content"]
+
+
+def test_g2_replan_rules_and_forced_target():
+    from hte.gen.replan import Replanner
+    rp = Replanner()
+    assert rp.action("no_effect", True) == "inject"
+    assert rp.action("high_corr", True) == "crossover" and rp.action("high_corr", False) == "inject"
+    assert rp.action("weak", True) == "mutate" and rp.mutation_rule("weak") == (None, None, "")
+    targets, check, text = rp.mutation_rule("slot_unstable")
+    assert targets == ("slots",) and "조합 수" in text
+    p4 = _ind(0, H, "ts_std($F1, $W1)", {"F1": {"info_types": ["return"]}, "W1": {"values": [5, 10, 20, 60]}})
+    slots_same = [_slot("F1", "field", info_types=["return"]), _slot("W1", "window", values=[5, 10, 20, 60])]
+    slots_wide = [_slot("F1", "field", info_types=["return"]), _slot("W1", "window", values=[5, 10, 20, 60, 120])]
+    slots_narrow = [_slot("F1", "field", info_types=["return"]), _slot("W1", "window", values=[10, 20, 60])]
+    llm = FakeLLM([
+        {"target": "structure", "rationale": "r", "hypothesis": HJ, "template": {"expr": "ts_mean($F1, $W1)", "slots": slots_same}},
+        {"target": "slots", "rationale": "r", "hypothesis": HJ, "template": {"expr": "ts_std($F1, $W1)", "slots": slots_wide}},
+        {"target": "slots", "rationale": "r", "hypothesis": HJ, "template": {"expr": "ts_std($F1, $W1)", "slots": slots_narrow}},
+    ])
+    evo = LLMEvolverD(LLMHypothesisGeneratorC(G, llm, min_combinations=3), repair_rounds=2)
+    child = evo.mutate(p4, "", 5, set(), 0, None, None, targets, check, text)
+    assert child is not None and child.op == "mutate:slots"
+    assert "재계획 규칙: target은 slots" in llm.calls[1][1][-1]["content"]
+    assert "조합 수를 부모" in llm.calls[2][1][-1]["content"]
+    assert "재계획 규칙" in llm.calls[0][1][1]["content"]
+
+
+def test_g2_smoother_and_simpler_checks():
+    from hte.expr.nodes import ExprError
+    from hte.gen.replan import _check
+    import pytest
+    t_smooth = G.template("ts_mean(ts_std($F1, $W1), 5)", {"F1": {"info_types": ["return"]}, "W1": {"values": [10, 20, 60]}})
+    _check("smoother", P, H, t_smooth)
+    with pytest.raises(ExprError):
+        _check("smoother", P, H, P["template"])
+    with pytest.raises(ExprError):
+        _check("simpler", P, H, t_smooth)

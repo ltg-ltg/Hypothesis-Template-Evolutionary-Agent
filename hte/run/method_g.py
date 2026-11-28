@@ -1,11 +1,17 @@
 """방식 G 실행: E + 적응형 정책 (config/adaptive.yaml). 사다리로 하나씩 켠다.
 
     python -m hte.run.method_g --budget 200 --seed 0 --task-bandit        # G1 = E + 작업 선택
+    python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --replan   # G2 = G1 + 실패 원인 기반 재계획
 
 G1 (작업 선택): E의 고정 규칙(라운드마다 변이 2 + 교차 1, 정체 시 새 가설)을 밴딧으로 바꾼다.
     자식 자리마다 계통을 고르고(E와 같은 계통 가중), 그 계통의 최근 개선 여부로 맥락을 정한 뒤
     맥락별 톰슨 샘플링으로 변이·교차·새 가설 중 하나를 고른다. 자식 점수로 보상(성공/실패)을 준다.
     카테고리 비중 초과 시 새 가설 주입(E의 다양성 장치)은 그대로 둔다.
+
+G2 (재계획): 밴딧이 변이를 고르면 계통 안에서 부모를 먼저 고르고, 부모의 실패 유형으로 실제 행동을 정한다
+    (config/adaptive.yaml의 replan). 무효과 → 새 가설, 상관 높음 → 다른 계통과 교차,
+    부호 불일치·회전율·과적합·슬롯 불안정 → 고칠 단계(target)를 고정한 변이 + 자식 검사(코드).
+    약함·통과는 G1과 같다. 밴딧은 실제로 한 행동으로 갱신한다.
 
 아래는 E의 설명이다.
 
@@ -42,6 +48,7 @@ from ..gen.adaptive import TaskBandit, lineage_context, reward
 from ..gen.diagnostics import Diagnoser, ReflectionMemory, most_similar
 from ..gen.diversity import DiversityManager
 from ..gen.evolve import LLMEvolverD
+from ..gen.replan import Replanner
 from ..gen.hypothesis import LLMHypothesisGeneratorC, hypothesis_record
 from ..gen.prompts import slots_to_text
 from ..llm.client import LLM
@@ -66,6 +73,7 @@ def main() -> None:
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--init-rounds", type=int, default=None, help="스모크 테스트용 (프로토콜에서는 쓰지 않는다)")
     ap.add_argument("--task-bandit", action="store_true", help="G1: 작업 선택 밴딧")
+    ap.add_argument("--replan", action="store_true", help="G2: 실패 원인 기반 재계획 (--task-bandit 필요)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
@@ -86,6 +94,9 @@ def main() -> None:
     trials = TrialLog(run_id, "G")
     if not args.task_bandit:
         raise SystemExit("켤 장치를 하나 이상 지정하라 (--task-bandit)")
+    rp = Replanner() if args.replan else None
+    replans: list[dict] = []
+    replan_out: list[dict] = []                   # 평가까지 간 재계획 자식 (보상 기록)
     bandit = TaskBandit(np.random.default_rng(args.seed + 7919))   # 밴딧 난수는 채우기 난수와 분리
     lineage_best: dict[int, list[float]] = {}
     rng = np.random.default_rng(args.seed)
@@ -157,40 +168,54 @@ def main() -> None:
             over_cat = dm.category_to_inject(list(cgen.categories))
             forb = dm.forbidden()
             check = lambda e: dm.check_forbidden(e, forb)
-            children = []                                 # (자식, 맥락, 행동, 보상 기준)
+            children = []                                 # (자식, 맥락, 행동, 보상 기준, 재계획한 부모 실패 유형)
             act_median = float(np.median([fit(p) for p in dm.active if np.isfinite(fit(p))] or [np.nan]))
+            def fail(ctx, a, pf):                         # 유효한 자식을 못 만들면 실패
+                bandit.update(ctx, a, False)
+                if pf is not None:
+                    replan_out.append({"failure": pf, "action": a, "success": False, "valid": False})
+
             for i in range(args.children):
                 if i == 0 and over_cat:                   # E의 카테고리 규칙은 그대로
-                    children += [(c, None, "inject_category", act_median) for c in inject(round_, seed, over_cat)]
+                    children += [(c, None, "inject_category", act_median, None) for c in inject(round_, seed, over_cat)]
                     continue
                 L = dm.pick_lineage()
                 ctx = lineage_context(lineage_best, L, bandit.window)
                 multi = len({p["lineage"] for p in dm.active}) >= 2
                 a = bandit.choose(ctx, ("mutate", "crossover", "inject") if multi else ("mutate", "inject"))
+                p, pf = None, None
+                rule = (None, None, "")
+                if a == "mutate" and rp is not None:      # G2: 부모의 실패 유형으로 행동을 다시 정한다
+                    p = dm.pick_parent(args.tournament, lineage=L)
+                    pf = p["failure"]
+                    a = rp.action(p["failure"], multi)
+                    rule = rp.mutation_rule(p["failure"]) if a == "mutate" else rule
+                    replans.append({"round": round_, "failure": p["failure"], "action": a,
+                                    "target": list(rule[0]) if rule[0] else None})
                 if a == "inject":
                     new = inject(round_, seed + 31 * i, None)
-                    children += [(c, ctx, a, act_median) for c in new]
+                    children += [(c, ctx, a, act_median, pf) for c in new]
                     if not new:
-                        bandit.update(ctx, a, False)
+                        fail(ctx, a, pf)
                 elif a == "crossover":
-                    p1 = dm.pick_parent(args.tournament, lineage=L)
+                    p1 = p or dm.pick_parent(args.tournament, lineage=L)
                     p2 = dm.pick_parent(args.tournament, exclude_lineage=L)
                     child = evo.crossover(p1, p2, memory.text(), round_, seen, seed + 17 * i, forb, check) if p2 else None
                     if child:
-                        children.append((child, ctx, a, max(fit(p1), fit(p2))))
+                        children.append((child, ctx, a, max(fit(p1), fit(p2)), pf))
                     else:
-                        bandit.update(ctx, a, False)      # 유효한 자식을 못 만들면 실패
+                        fail(ctx, a, pf)      # 유효한 자식을 못 만들면 실패
                 else:
-                    p = dm.pick_parent(args.tournament, lineage=L)
-                    child = evo.mutate(p, memory.text(), round_, seen, seed + 17 * i, forb, check)
+                    p = p or dm.pick_parent(args.tournament, lineage=L)
+                    child = evo.mutate(p, memory.text(), round_, seen, seed + 17 * i, forb, check, *rule)
                     if child:
-                        children.append((child, ctx, a, fit(p)))
+                        children.append((child, ctx, a, fit(p), pf))
                     else:
-                        bandit.update(ctx, a, False)
+                        fail(ctx, a, pf)
             evo_children = [c for c, *_ in children if not isinstance(c, tuple)]
             scored = cgen.fidelity([(c.hypothesis, c.template) for c in evo_children], seed)
             keep = {id(p.template): p for p in scored}
-            for c, ctx, a, ref in children:
+            for c, ctx, a, ref, pf in children:
                 if trials.n >= args.budget:
                     break
                 if isinstance(c, tuple):
@@ -201,9 +226,12 @@ def main() -> None:
                 else:
                     ind = None                            # 정합성 미달
                 if ctx is not None:
-                    bandit.update(ctx, a, ind is not None and reward(ind["score"], ref))
+                    ok = ind is not None and reward(ind["score"], ref)
+                    bandit.update(ctx, a, ok)
                     if ind is not None:
-                        ind["bandit"] = {"ctx": ctx, "action": a, "ref": ref}
+                        ind["bandit"] = {"ctx": ctx, "action": a, "ref": ref, "parent_failure": pf}
+                    if pf is not None:
+                        replan_out.append({"failure": pf, "action": a, "success": ok, "valid": ind is not None})
             stagnant = False
             kind = "진화" + (f" (카테고리 초과 → {over_cat})" if over_cat else "")
         best = max((fit(p) for p in pool), default=-np.inf)
@@ -231,7 +259,14 @@ def main() -> None:
     div_file.close()
 
     s = cgen.stats
-    summary = {"run_id": run_id, "method": "G", "devices": {"task_bandit": args.task_bandit},
+    summary = {"run_id": run_id, "method": "G", "devices": {"task_bandit": args.task_bandit, "replan": args.replan},
+               "replan": {"requests": len(replans),
+                          "by_failure": {f"{f}->{a}": n for (f, a), n in
+                                         Counter((r["failure"], r["action"]) for r in replans).items()},
+                          "success_rate": {f"{f}->{a}": round(float(np.mean([r["success"] for r in replan_out
+                                                                          if (r["failure"], r["action"]) == (f, a)])), 3)
+                                           for f, a in {(r["failure"], r["action"]) for r in replan_out}},
+                          "evaluated": len(replan_out)},
                "bandit": {"posterior": bandit.posterior_means(),
                           "choices": {f"{c}/{a}": n for (c, a), n in
                                       Counter((h["ctx"], h["action"]) for h in bandit.history).items()},

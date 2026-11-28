@@ -103,8 +103,9 @@ class LLMEvolverD:
                 raise ExprError("target=hypothesis인데 가설이 부모와 같다")
 
     def _request(self, user: str, kind: str, parents: list[dict], round_: int, seen: set[str],
-                 seed: int | None, forbidden_check=None) -> Child | None:
-        """forbidden_check: E 이후. 템플릿 수식을 받아 금지 패턴이면 ExprError를 낸다."""
+                 seed: int | None, forbidden_check=None, targets=None, rule_check=None) -> Child | None:
+        """forbidden_check: E 이후. 템플릿 수식을 받아 금지 패턴이면 ExprError를 낸다.
+        targets, rule_check: G2 재계획. 허용 target과 자식 검사 함수(parent, h, t)."""
         self.stats["requested"] += 1
         msgs = [{"role": "system", "content": self.system}, {"role": "user", "content": user}]
         for attempt in range(self.repair_rounds + 1):
@@ -116,11 +117,15 @@ class LLMEvolverD:
                     raise ExprError("교차 요청이다. target은 crossover여야 한다")
                 if kind == "mutate" and target == "crossover":
                     raise ExprError("변이 요청이다. target은 hypothesis·structure·slots 중 하나")
+                if targets is not None and target not in targets:
+                    raise ExprError(f"재계획 규칙: target은 {' 또는 '.join(targets)}여야 한다 (지금 {target})")
                 h, t = self._parse(item, round_)
                 if forbidden_check is not None:
                     forbidden_check(t.expr)
                 if kind == "mutate":
                     self._check_one_stage(target, parents[0], h, t)
+                    if rule_check is not None:
+                        rule_check(parents[0], h, t)
                 else:
                     allowed = set(parents[0]["hypothesis"].info_types) | set(parents[1]["hypothesis"].info_types)
                     extra = set(h.info_types) - allowed
@@ -148,11 +153,12 @@ class LLMEvolverD:
         return None
 
     def mutate(self, parent: dict, memory_text: str, round_: int, seen: set[str], seed: int | None,
-               forbidden: list[str] | None = None, forbidden_check=None) -> Child | None:
+               forbidden: list[str] | None = None, forbidden_check=None,
+               targets=None, rule_check=None, rule_text: str = "") -> Child | None:
         user = (f"부모 개체의 진단:\n{diagnosis_text(parent)}\n\n{memory_text}\n\n"
                 "이 부모를 변이하라. 진단에서 원인 단계 하나를 골라(target) 그것만 고친 가설과 템플릿 하나를 내라.")
-        user += _forbidden_text(forbidden)
-        return self._request(user, "mutate", [parent], round_, seen, seed, forbidden_check)
+        user += _forbidden_text(forbidden) + rule_text
+        return self._request(user, "mutate", [parent], round_, seen, seed, forbidden_check, targets, rule_check)
 
     def crossover(self, p1: dict, p2: dict, memory_text: str, round_: int, seen: set[str],
                   seed: int | None, forbidden: list[str] | None = None, forbidden_check=None) -> Child | None:

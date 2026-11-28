@@ -9,3 +9,15 @@ task_selection:                 # G1: 자식 자리마다 계통 → 맥락 → 
     improving: {mutate: [2, 1], crossover: [1, 1], inject: [1, 2]}
     stagnant:  {mutate: [1, 2], crossover: [2, 1], inject: [2, 1]}
   # 보상 = 1 if 자식 점수 > 기준 else 0.  기준: 변이 = 부모 점수, 교차 = 두 부모 중 높은 점수, 새 가설 = 활성 풀 중앙값
+
+replan:                         # G2: 부모의 실패 유형 → 고정 행동 규칙 (D 이후 진단의 '권장'을 코드가 강제한다)
+  # action: 밴딧이 '변이'를 골랐을 때 실제로 할 행동. mutate(target 고정) | crossover | inject
+  # check: 자식이 규칙을 지켰는지 코드가 검사한다. 어기면 오류를 되돌려 고치게 한다 (변이 수정 1회와 같음)
+  sign_mismatch: {action: mutate, target: hypothesis, check: hypothesis_changed}  # 방향·메커니즘 재검토
+  no_effect:     {action: inject}                                                # 이 가설은 버리고 새 가설
+  high_turnover: {action: mutate, target: [structure, slots], check: smoother}   # 평활 연산 추가 또는 윈도우 하한 상향
+  overfit:       {action: mutate, target: structure, check: simpler}             # 노드 수를 줄인다
+  slot_unstable: {action: mutate, target: slots, check: narrower}                # 조합 수를 줄인다 (하한은 그대로)
+  high_corr:     {action: crossover}                                             # 다른 계통과 결합 (계통 1개면 새 가설)
+  weak: {}                      # 규칙 없음 (G1과 같다)
+  pass: {}

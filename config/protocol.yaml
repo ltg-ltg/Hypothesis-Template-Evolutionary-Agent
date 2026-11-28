@@ -16,6 +16,7 @@ methods:
   E_d: {runner: method_e, args: {model: deepseek/deepseek-v4.1-flash}} # D_d + 계통 선택·중복 억제·금지 패턴·카테고리 관리·교차 매 라운드
   # G는 E 위에 적응형 장치를 하나씩 누적한다 (config/adaptive.yaml). 각 단계는 바로 앞 단계와 비교한다
   G1_d: {runner: method_g, args: {model: deepseek/deepseek-v4.1-flash, task-bandit: ""}}  # E_d + 작업 선택 밴딧
+  G2_d: {runner: method_g, args: {model: deepseek/deepseek-v4.1-flash, task-bandit: "", replan: ""}}  # G1_d + 실패 원인 기반 재계획
 
 control:                    # 통과 기준의 대조군 (방식 실행과 별개, 구간 갱신 때만 다시 만든다)
   runs: control_v2_s*       # artifacts/control/ 아래 파일 패턴
