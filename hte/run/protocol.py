@@ -35,10 +35,13 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--only", nargs="*", default=None, help="이 방식만 (예: A R)")
+    ap.add_argument("--seeds", nargs="*", type=int, default=None, help="추가 시드 (protocol.yaml의 extra_seeds에 적은 것)")
     args = ap.parse_args()
     protocol = load_yaml("protocol.yaml")
     jobs = []
-    for run_id, name in protocol_run_ids(protocol):
+    if args.seeds is not None and not set(args.seeds) <= set(protocol["seeds"]) | set(protocol.get("extra_seeds", [])):
+        raise SystemExit("protocol.yaml의 seeds·extra_seeds에 없는 시드다")
+    for run_id, name in protocol_run_ids(protocol, args.seeds):
         if args.only and name not in args.only:
             continue
         if done(run_id, protocol["budget"]):

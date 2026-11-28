@@ -18,10 +18,10 @@ from ..expr.grammar import Grammar
 SEL_DIR = ROOT / "artifacts" / "selections"
 
 
-def protocol_run_ids(protocol: dict) -> list[tuple[str, str]]:
+def protocol_run_ids(protocol: dict, seeds: list[int] | None = None) -> list[tuple[str, str]]:
     out = []
     for name, m in protocol["methods"].items():
-        for s in protocol["seeds"]:
+        for s in (protocol["seeds"] if seeds is None else seeds):
             out.append((f"{name}_p{protocol['version']}_s{s + m.get('seed_offset', 0)}", name))
     return out
 
