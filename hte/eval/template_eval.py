@@ -10,7 +10,7 @@ import numpy as np
 
 from ..expr.evaluate import Evaluator
 from ..expr.grammar import Grammar, Template
-from ..expr.nodes import ExprError
+from ..expr.nodes import ExprError, Node
 from .metrics import EvalData, nw_t, score
 from .trials import TrialLog
 
@@ -43,16 +43,25 @@ def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cf
     k = k_full if max_fills is None else max(0, min(k_full, max_fills))
     fills = g.sample_fills(t, k, rng) if k > 0 else []
     ref = g.reference_fill(t)
+    items = [(a, "reference" if a == ref else "random", (lambda a=a: g.fill(t, a))) for a in fills]
+    log_base = {"template": t.text, "slots": {k: s.spec for k, s in t.slots.items()},
+                "structure_key": g.structure_key(t.expr)}
+    return _evaluate_items(items, t.text, g.structure_key(t.expr), g, ev, data, cfg, trials, sign, details, staged,
+                           log_base, log_extra)
+
+
+def _evaluate_items(items, text, skey, g, ev, data, cfg, trials, sign, details, staged, log_base, log_extra) -> dict:
+    """채우기(또는 섭동 변형) 목록을 차례로 평가한다. items = [(fill 기록, fill_kind, 완성 수식을 만드는 함수)]."""
     rows = []
     promoted = None
-    for i, a in enumerate(fills):
+    for i, (a, fill_kind, make) in enumerate(items):
         if staged is not None and i == staged[0]:
             first = np.array([r["score"] for r in rows], dtype=float)
             promoted = bool(np.isfinite(first).any() and np.nanmedian(first) >= staged[2])
             if not promoted:
                 break
         t0 = time.time()
-        node = g.fill(t, a)
+        node = make()
         sig = ev.evaluate(node)
         if sign == -1:
             sig = -sig
@@ -68,8 +77,7 @@ def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cf
         if details and i == 0:
             reb_ranks = np.vstack([data.signal_at_rebalances(sig, seg) for seg in ("train", "valid")])
         if trials is not None:
-            trials.log(template=t.text, slots={k: s.spec for k, s in t.slots.items()},
-                       structure_key=g.structure_key(t.expr), fill=a, fill_kind="reference" if a == ref else "random",
+            trials.log(**log_base, fill=a, fill_kind=fill_kind,
                        expr=node.text, alpha_id=g.alpha_id(node), sign=sign, score=sc, train=mt, valid=mv,
                        eval_sec=round(time.time() - t0, 2), **log_extra)
     scores = np.array([r["score"] for r in rows], dtype=float)
@@ -78,7 +86,7 @@ def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cf
         return float(np.nanmedian([r[seg].get(key, np.nan) for r in rows])) if rows else np.nan
 
     with np.errstate(all="ignore"):
-        out = {"template": t.text, "structure_key": g.structure_key(t.expr), "n_fills": len(rows),
+        out = {"template": text, "structure_key": skey, "n_fills": len(rows),
                 "n_valid_fills": int(np.isfinite(scores).sum()),
                 "score": float(np.nanmedian(scores)) if np.isfinite(scores).any() else np.nan,
                 "score_ref": float(scores[0]) if len(scores) else np.nan,
@@ -99,3 +107,82 @@ def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cf
                 "yearly": {**rows[0]["train"].get("yearly_excess", {}), **rows[0]["valid"].get("yearly_excess", {})},
                 "reb_ranks": reb_ranks})
         return out
+
+
+# ---------------------------------------------------------------- 자유 형식 경로 (5단계 H3)
+def _windows(node: Node) -> list[int]:
+    return [n.window for n in node.walk() if n.window is not None]
+
+
+def _set_windows(node: Node, values: list[int]) -> Node:
+    it = iter(values)
+
+    def sub(n: Node) -> Node:
+        if n.is_leaf:
+            return n
+        w = next(it) if n.window is not None else None     # walk()와 같은 전위 순서
+        kids = tuple(sub(c) for c in n.children)
+        return Node(n.op, kids, name=n.name, value=n.value, window=w, wslot=n.wslot)
+
+    return sub(node)
+
+
+def perturb_windows(node: Node, g: Grammar, n: int, rng: np.random.Generator, deltas=(1, 2),
+                    max_tries: int = 200) -> list[Node]:
+    """수식의 윈도우 상수만 ±deltas 섭동한 서로 다른 변형 최대 n개 (원래 수식 제외). 다른 상수는 그대로.
+
+    윈도우가 하나면 w−2, w−1, w+1, w+2 중에서, 여럿이면 윈도우마다 {−2..+2}에서 독립으로 고른다 (모두 0은 제외).
+    윈도우 하한(연산자·재무 필드)에 걸리는 변형은 버린다.
+    """
+    ws = _windows(node)
+    if not ws:
+        return []
+    steps = sorted({0, *deltas, *(-d for d in deltas)})
+    out, seen = [], {g.alpha_id(node)}
+    if len(ws) == 1:
+        cands = [[ws[0] + d] for d in steps if d != 0]
+        order = rng.permutation(len(cands))
+        cands = [cands[i] for i in order]
+    else:
+        cands = []
+        for _ in range(max_tries):
+            v = [w + int(steps[rng.integers(len(steps))]) for w in ws]
+            if v != ws:
+                cands.append(v)
+    for v in cands:
+        if len(out) >= n:
+            break
+        if min(v) < 1:
+            continue
+        try:
+            m = _set_windows(node, v)
+            g.check(m)
+        except ExprError:
+            continue
+        key = g.alpha_id(m)
+        if key not in seen:
+            seen.add(key)
+            out.append(m)
+    return out
+
+
+def evaluate_expr(node: Node, g: Grammar, ev: Evaluator, data: EvalData, cfg: dict, rng: np.random.Generator,
+                  trials: TrialLog | None = None, max_fills: int | None = None, n_perturb: int = 4,
+                  min_variants: int = 2, details: bool = False, **log_extra) -> dict:
+    """완성 수식 하나를 원래 수식 + 윈도우 섭동 변형으로 평가한다. 점수 = 전부의 중앙값 (템플릿의 K번 중앙값과 같은 통계).
+
+    변형이 min_variants개보다 적게 나오면 ExprError (윈도우가 없거나 하한에 묶인 수식). 부호 적용은 없다 (사후 가설).
+    """
+    g.check(node)
+    variants = perturb_windows(node, g, n_perturb, rng)
+    if len(variants) < min_variants:
+        raise ExprError(f"윈도우를 ±1~2 섭동한 변형이 {len(variants)}개뿐이다 (하한 {min_variants}). "
+                        "시계열 연산자의 윈도우를 하나 이상, 하한보다 넉넉하게 써라")
+    nodes = [node, *variants]
+    if max_fills is not None:
+        nodes = nodes[:max(0, max_fills)]
+    items = [({"windows": _windows(m)}, "original" if i == 0 else "perturbed", (lambda m=m: m))
+             for i, m in enumerate(nodes)]
+    skey = g.structure_key(node)
+    log_base = {"template": node.text, "slots": {}, "structure_key": skey, "path": "freeform"}
+    return _evaluate_items(items, node.text, skey, g, ev, data, cfg, trials, 1, details, None, log_base, log_extra)

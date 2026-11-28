@@ -52,7 +52,8 @@ def candidates_from_trials(trials: pd.DataFrame) -> pd.DataFrame:
         for key, grp in trials.groupby("_key", sort=False):
             fills = list(zip(grp["expr"], grp["score"]))
             hyp = grp["hypothesis"].iloc[0] if "hypothesis" in grp else None
-            rows.append({"candidate_key": key, "kind": "template", "template": grp["template"].iloc[0],
+            ff = "path" in grp and grp["path"].iloc[0] == "freeform"
+            rows.append({"candidate_key": key, "kind": "freeform" if ff else "template", "template": grp["template"].iloc[0],
                          "sign": int(grp["sign"].iloc[0]),
                          "hypothesis": hyp if isinstance(hyp, dict) else None,
                          "slots": grp["slots"].iloc[0], "structure_key": grp["structure_key"].iloc[0],
@@ -116,15 +117,19 @@ def select_run(run_id: str, method: str, g: Grammar, ev: Evaluator, data: EvalDa
     trials = load_trials(run_id)
     tau, q, n_ctl = control_threshold(ctl["runs"], len(trials), ctl["quantile_cap"])
     cands = candidates_from_trials(trials).sort_values(["score", "first_trial"], ascending=[False, True])
+    has_ff = bool((cands["kind"] == "freeform").any()) if len(cands) else False
+    tau_ff = control_threshold(ctl["freeform_runs"], len(trials), ctl["quantile_cap"])[0] if has_ff else None
+    n_ff_chosen = 0
     ops = Ops(g.numeric["min_periods_ratio"], g.numeric["min_cs_count"])
     records, chosen = [], []
     for _, c in cands.iterrows():
         rec = {k: c[k] for k in ("candidate_key", "kind", "template", "slots", "structure_key", "n_fills",
                                  "sign", "hypothesis")}
         rec["score"] = None if not np.isfinite(c["score"]) else float(c["score"])
-        if not (np.isfinite(c["score"]) and c["score"] >= tau):
+        thr = tau_ff if c["kind"] == "freeform" else tau     # 자유 형식 후보는 자기 경로의 대조군 기준
+        if not (np.isfinite(c["score"]) and c["score"] >= thr):
             continue                                   # 통과 기준 미달 후보는 기록하지 않는다 (시행 로그에 있다)
-        use = [e for e, s in c["fills"] if s == s and s >= tau]
+        use = [e for e, s in c["fills"] if s == s and s >= thr]
         a = evaluate_adopted(use, g, ev, data, ops, lags=data.cfg["nw_lags"], sign=c["sign"])
         rec.update({"candidate_id": candidate_id(use) + ("" if c["sign"] == 1 else "-neg"),
                     "ic_train": a.metrics["train"].get("ic_mean"), "ic_valid": a.metrics["valid"].get("ic_mean"), "adopted_exprs": use, "t_combined": a.t_combined,
@@ -135,6 +140,7 @@ def select_run(run_id: str, method: str, g: Grammar, ev: Evaluator, data: EvalDa
         elif (rec["coverage_valid"] or 0) < sel_cfg["min_coverage"]:
             rec["status"] = "fail_coverage"
         elif (sel_cfg.get("require_sign_agreement") and rec["hypothesis"] is not None
+              and not rec["hypothesis"].get("post_hoc")          # 자유 형식(사후 가설)은 부호 일치 검사를 하지 않는다
               and not ((rec["ic_train"] or 0) > 0 and (rec["ic_valid"] or 0) > 0)):
             rec["status"] = "fail_sign"            # 가설의 기대 방향과 실제 방향이 다르다
         else:
@@ -144,13 +150,17 @@ def select_run(run_id: str, method: str, g: Grammar, ev: Evaluator, data: EvalDa
                 rec["status"] = "dup_corr"
             elif len(chosen) >= sel_cfg["top_k"]:
                 rec["status"] = "pass_not_top_k"
+            elif c["kind"] == "freeform" and n_ff_chosen >= sel_cfg.get("freeform_max_selected", sel_cfg["top_k"]):
+                rec["status"] = "freeform_cap"
             else:
                 rec["status"] = "selected"
                 chosen.append(a)
+                n_ff_chosen += c["kind"] == "freeform"
         records.append(rec)
         log(f"  {rec['status']:15} 점수 {rec['score']:+.3f} t {a.t_combined:5.2f} | {c['template'] or use[0]}")
     out = {"protocol_version": protocol["version"], "run_id": run_id, "method": method,
            "n_trials": len(trials), "n_candidates": len(cands), "threshold": tau, "threshold_quantile": q,
+           **({"threshold_freeform": tau_ff, "n_selected_freeform": n_ff_chosen} if has_ff else {}),
            "n_control_templates": n_ctl, "n_pass_score": len(records),
            "n_selected": sum(r["status"] == "selected" for r in records), "candidates": records}
     return out

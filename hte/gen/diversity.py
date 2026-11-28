@@ -45,6 +45,7 @@ class DiversityManager:
         self.active: list[dict] = []
         self.n_removed = 0
         self.terminated: set[int] = set()     # G3: 종료한 계통 (부모로 고르지 않는다). E·G1·G2에서는 비어 있다
+        self.no_parent: set[int] = set()      # H3: 자유 형식 개체의 계통 (활성 풀·중복 판정에는 남고 부모가 되지 않는다)
 
     # ------------------------------------------------------------ 활성 풀
     def add(self, ind: dict) -> dict:
@@ -93,7 +94,7 @@ class DiversityManager:
     def pick_lineage(self, exclude: int | None = None) -> int | None:
         groups: dict[int, list[dict]] = {}
         for p in self.active:
-            if p["lineage"] != exclude and p["lineage"] not in self.terminated:
+            if p["lineage"] != exclude and p["lineage"] not in self.terminated and p["lineage"] not in self.no_parent:
                 groups.setdefault(p["lineage"], []).append(p)
         if not groups:
             return None

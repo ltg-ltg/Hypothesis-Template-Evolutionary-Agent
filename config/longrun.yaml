@@ -8,3 +8,10 @@ staged_k:                       # H1: 단계별 K
 proposal_diversity:             # H2: 제안 단계 다양성 (G1_d 위, H1은 쓰지 않는다). 초기화 뒤의 모든 새 가설 제안에 적용
   enabled: true                 # 규칙은 hte/gen/proposal.py 머리말. 따르지 않은 가설은 한 번 다시 요청한다
   retries: 1
+
+freeform:                       # H3: 자유 형식 경로 (G1_d 위, H1·H2는 쓰지 않는다). 2026-11-29 실행 전에 고정
+  budget_share: 0.15            # 자유 형식 시행 / 누적 시행 상한. 미만인 진화 라운드에 자식 자리 1개를 쓴다
+  pool_share_max: 0.2           # 활성 풀에서 자유 형식 개체 비율 상한 (넘으면 그 라운드는 자유 형식 자리 없음)
+  n_perturb: 4                  # 윈도우 섭동 변형 수 (원래 수식 포함 5번 평가 = 템플릿 K와 같다)
+  min_variants: 2               # 변형이 이보다 적게 나오는 수식은 받지 않는다 (LLM에게 되돌린다)
+  # 섭동 폭 ±1~2 (윈도우만, 다른 상수는 그대로). 통과 기준 τ_ff = 자유 형식 대조군 (protocol.yaml control.freeform_runs)

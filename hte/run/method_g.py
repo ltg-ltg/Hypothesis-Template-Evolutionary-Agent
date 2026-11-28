@@ -5,6 +5,7 @@
     python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --replan --budget-alloc   # G3 = G2 + 예산 배분
     python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --staged-k   # H1 = G1 + 단계별 K (5단계)
     python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --proposal-div   # H2 = G1 + 제안 단계 다양성
+    python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --freeform       # H3 = G1 + 자유 형식 경로
 
 G1 (작업 선택): E의 고정 규칙(라운드마다 변이 2 + 교차 1, 정체 시 새 가설)을 밴딧으로 바꾼다.
     자식 자리마다 계통을 고르고(E와 같은 계통 가중), 그 계통의 최근 개선 여부로 맥락을 정한 뒤
@@ -30,6 +31,13 @@ H1 (단계별 K, config/longrun.yaml의 staged_k): 5단계는 G1 위에 쌓는�
 H2 (제안 단계 다양성, hte/gen/proposal.py): G1 위 (H1은 쓰지 않는다). 초기화 뒤 새 가설을 제안할 때마다
     (밴딧의 새 가설, E의 카테고리 초과 주입) 목표를 준다: 활성 풀에서 가장 적은 카테고리 + 아직 함께 쓴 적 없는
     정보 유형 쌍. 가설과 템플릿이 목표를 따르는지 코드가 검사하고, 가설이 어기면 한 번 다시 요청한다.
+
+H3 (자유 형식 경로, hte/gen/freeform.py, config/longrun.yaml의 freeform): G1 위 (H1·H2는 쓰지 않는다).
+    진화 라운드에서 자유 형식 시행이 누적 시행의 budget_share(15%) 미만이고 활성 풀의 자유 형식 비율이
+    pool_share_max 미만이면 마지막 자식 자리 하나를 자유 형식 생성에 쓴다 (밴딧 밖 자리).
+    LLM이 숫자 윈도우까지 쓴 완성 수식을 내고, 원래 수식 + 윈도우 ±1~2 섭동 변형 4개의 중앙값으로 점수를 낸다.
+    진단·통과 판정은 자유 형식 대조군 기준(τ_ff)으로 한다. 자유 형식 개체는 활성 풀(중복 판정·다양성·금지 패턴·
+    카테고리 비중)에 들어가지만 부모가 되지 않는다. 최종 선택의 상한은 protocol.yaml selection.freeform_max_selected.
 
 아래는 E의 설명이다.
 
@@ -57,7 +65,7 @@ from ..config import ROOT, load_yaml
 from ..data.panels import Panels
 from ..eval.metrics import EvalData
 from ..eval.selection import control_threshold
-from ..eval.template_eval import evaluate_template
+from ..eval.template_eval import evaluate_expr, evaluate_template
 from ..eval.trials import TrialLog
 from ..expr.evaluate import Evaluator
 from ..expr.grammar import Grammar
@@ -66,6 +74,7 @@ from ..gen.adaptive import TaskBandit, lineage_context, reward
 from ..gen.diagnostics import Diagnoser, ReflectionMemory, most_similar
 from ..gen.diversity import DiversityManager
 from ..gen.evolve import LLMEvolverD
+from ..gen.freeform import FreeformGenerator
 from ..gen.proposal import ProposalTargeter
 from ..gen.replan import Replanner
 from ..gen.hypothesis import LLMHypothesisGeneratorC, hypothesis_record
@@ -96,6 +105,7 @@ def main() -> None:
     ap.add_argument("--budget-alloc", action="store_true", help="G3: 탐색 예산 배분·계통 종료 (--replan 필요)")
     ap.add_argument("--staged-k", action="store_true", help="H1: 단계별 K")
     ap.add_argument("--proposal-div", action="store_true", help="H2: 제안 단계 다양성")
+    ap.add_argument("--freeform", action="store_true", help="H3: 자유 형식 경로")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
@@ -133,11 +143,20 @@ def main() -> None:
     bandit = TaskBandit(np.random.default_rng(args.seed + 7919))   # 밴딧 난수는 채우기 난수와 분리
     lineage_best: dict[int, list[float]] = {}
     rng = np.random.default_rng(args.seed)
+    rng_ff = np.random.default_rng(args.seed + 15485863)          # H3 섭동 난수 (채우기 난수와 분리)
     dm = DiversityManager(g, rng)
     targeter, pd_cfg, pd_log = None, None, []
     if args.proposal_div:
         pd_cfg = load_yaml("longrun.yaml")["proposal_diversity"]
         targeter = ProposalTargeter(g, cgen.categories, np.random.default_rng(args.seed + 104729))
+    ffgen, ff_cfg, diag_ff, ff_log = None, None, None, []
+    if args.freeform:
+        ff_cfg = load_yaml("longrun.yaml")["freeform"]
+        ffgen = FreeformGenerator(cgen, ff_cfg["n_perturb"], ff_cfg["min_variants"])
+        tau_ff, _, _ = control_threshold(protocol["control"]["freeform_runs"], args.budget,
+                                         protocol["control"]["quantile_cap"])
+        diag_ff = Diagnoser(tau_ff, protocol["selection"]["min_t"])
+    ff_trials = 0
     init_queue = [c for c in cgen.categories if c != "other"]
     rng.shuffle(init_queue)
     if args.init_rounds is not None:
@@ -176,6 +195,36 @@ def main() -> None:
         c_history.append({"hypothesis_id": h.id, "hypothesis_brief": h.brief(), "score": r["score"]})
         hyp_file.write(json.dumps({**hypothesis_record(h), "individual": ind["id"], "op": op, "parents": parents},
                                   ensure_ascii=False) + "\n")
+        return ind
+
+    def evaluate_ff(h, t, round_):
+        """H3: 자유 형식 완성 수식 (원래 + 윈도우 섭동, 중앙값). 부호는 적용하지 않는다."""
+        nonlocal ff_trials
+        n0 = trials.n
+        try:
+            r = evaluate_expr(t.expr, g, ev, data, cfg, rng_ff, trials, max_fills=args.budget - trials.n,
+                              n_perturb=ff_cfg["n_perturb"], min_variants=ff_cfg["min_variants"], details=True,
+                              round=round_, model=llm.model, hypothesis={**hypothesis_record(h), "post_hoc": True},
+                              fidelity=None, op="freeform", parents=[])
+        except ExprError as e:
+            log.warning("자유 형식 평가 실패, 건너뛴다: %s (%s)", t.text, e)
+            return None
+        ff_trials += trials.n - n0
+        if not r.get("n_fills"):
+            return None
+        ind = {**r, "id": len(pool), "round": round_, "op": "freeform", "parents": [], "hypothesis": h, "template": t,
+               "slots_text": "(완성 수식, 윈도우 섭동 평가)", "fidelity": None, "rationale": h.statement, "path": "freeform"}
+        ind["lineage"] = ind["id"]
+        dm.no_parent.add(ind["lineage"])
+        ind["max_corr"], ind["similar"] = most_similar(r["reb_ranks"], pool)
+        ind["failure"] = diag_ff.classify(r, ind["max_corr"])
+        pool.append(ind)
+        memory.add(ind)
+        ind["dedupe"] = dm.add(ind)
+        ff_log.append({"round": round_, "id": ind["id"], "expr": t.text, "score": r["score"],
+                       "t": r.get("t_median"), "failure": ind["failure"], "active": ind["active"]})
+        hyp_file.write(json.dumps({**hypothesis_record(h), "post_hoc": True, "individual": ind["id"], "op": "freeform",
+                                   "parents": []}, ensure_ascii=False) + "\n")
         return ind
 
     def fit(p):
@@ -232,7 +281,7 @@ def main() -> None:
                 if pf is not None:
                     replan_out.append({"failure": pf, "action": a, "success": False, "valid": False})
 
-            open_lin = {p["lineage"] for p in dm.active} - dm.terminated
+            open_lin = {p["lineage"] for p in dm.active} - dm.terminated - dm.no_parent
             n_explore = 0
             if bcfg is not None:                          # G3: 활용·탐색 자리 나누기
                 g_stag = len(best_hist) > args.stagnation and best_hist[-1] <= best_hist[-1 - args.stagnation]
@@ -241,7 +290,17 @@ def main() -> None:
                 cat_cnt = Counter(p["hypothesis"].category for p in dm.active)
                 alloc_log.append({"round": round_, "stagnant": bool(g_stag), "explore": n_explore,
                                   "open_lineages": len(open_lin), "terminated": len(dm.terminated)})
+            ff_slot = None
+            if ffgen is not None:                         # H3: 자유 형식 자리 (예산 비율·풀 비율 상한)
+                n_ff_act = sum(1 for p in dm.active if p.get("path") == "freeform")
+                if ff_trials < ff_cfg["budget_share"] * trials.n and n_ff_act < ff_cfg["pool_share_max"] * len(dm.active):
+                    ff_slot = args.children - 1
             for i in range(args.children):
+                if i == ff_slot:
+                    made = ffgen.generate(dm.active, memory.text(), round_, seed + 53 * i, forb, check)
+                    if made is not None:
+                        children.append(({"ff": made}, None, "freeform", act_median, None))
+                    continue
                 if i == 0 and over_cat:                   # E의 카테고리 규칙은 그대로
                     children += [(c, None, "inject_category", act_median, None) for c in inject(round_, seed, over_cat)]
                     if bcfg is not None:
@@ -257,7 +316,7 @@ def main() -> None:
                     continue
                 L = dm.pick_lineage()
                 ctx = lineage_context(lineage_best, L, bandit.window)
-                multi = len(open_lin if bcfg is not None else {p["lineage"] for p in dm.active}) >= 2
+                multi = len(open_lin if bcfg is not None else {p["lineage"] for p in dm.active} - dm.no_parent) >= 2
                 if bcfg is not None:                      # G3 활용 자리: 새 가설은 탐색 자리가 맡는다
                     a = bandit.choose(ctx, ("mutate", "crossover") if multi else ("mutate",))
                 else:
@@ -292,13 +351,15 @@ def main() -> None:
                         children.append((child, ctx, a, fit(p), pf))
                     else:
                         fail(ctx, a, pf)
-            evo_children = [c for c, *_ in children if not isinstance(c, tuple)]
+            evo_children = [c for c, *_ in children if not isinstance(c, (tuple, dict))]
             scored = cgen.fidelity([(c.hypothesis, c.template) for c in evo_children], seed)
             keep = {id(p.template): p for p in scored}
             for c, ctx, a, ref, pf in children:
                 if trials.n >= args.budget:
                     break
-                if isinstance(c, tuple):
+                if isinstance(c, dict):
+                    ind = evaluate_ff(*c["ff"], round_)
+                elif isinstance(c, tuple):
                     ind = evaluate(*c, round_)
                 elif id(c.template) in keep:
                     ind = evaluate(c.hypothesis, c.template, keep[id(c.template)].fidelity, c.op, c.parents, round_,
@@ -349,12 +410,19 @@ def main() -> None:
     s = cgen.stats
     summary = {"run_id": run_id, "method": "G", "devices": {"task_bandit": args.task_bandit, "replan": args.replan,
                                                             "budget_alloc": args.budget_alloc, "staged_k": args.staged_k,
-                                                            "proposal_div": args.proposal_div},
+                                                            "proposal_div": args.proposal_div, "freeform": args.freeform},
                "proposal_div": {"requests": len(pd_log), "hyp_ok": sum(r["hyp_ok"] for r in pd_log),
                                 "translated": sum(r["translated"] for r in pd_log),
                                 "retried": sum(r["tries"] > 1 for r in pd_log),
                                 "pairs_used": len(targeter.used), "pairs_total": len(g.info_types) * (len(g.info_types) - 1) // 2,
                                 "log": pd_log} if targeter else None,
+               "freeform": {"slots": ffgen.stats["requested"], "valid": ffgen.stats["valid_first"] + ffgen.stats["valid_after_repair"],
+                            "repaired": ffgen.stats["valid_after_repair"], "invalid": ffgen.stats["invalid"],
+                            "trials": ff_trials, "threshold": diag_ff.threshold,
+                            "pass_score": sum(1 for r in ff_log if r["score"] == r["score"] and r["score"] >= diag_ff.threshold),
+                            "pass": sum(1 for r in ff_log if r["failure"] == "pass"),
+                            "active_end": sum(1 for p in dm.active if p.get("path") == "freeform"),
+                            "log": ff_log, "errors": ffgen.stats["errors"][:10]} if ffgen else None,
                "staged_k": {"promoted": sum(1 for p in pool if p.get("promoted")),
                             "not_promoted": sum(1 for p in pool if p.get("promoted") is False)} if staged else None,
                "budget_alloc": {"rounds": alloc_log, "terminated": sorted(dm.terminated),
