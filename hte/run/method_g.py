@@ -2,6 +2,7 @@
 
     python -m hte.run.method_g --budget 200 --seed 0 --task-bandit        # G1 = E + 작업 선택
     python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --replan   # G2 = G1 + 실패 원인 기반 재계획
+    python -m hte.run.method_g --budget 200 --seed 0 --task-bandit --replan --budget-alloc   # G3 = G2 + 예산 배분
 
 G1 (작업 선택): E의 고정 규칙(라운드마다 변이 2 + 교차 1, 정체 시 새 가설)을 밴딧으로 바꾼다.
     자식 자리마다 계통을 고르고(E와 같은 계통 가중), 그 계통의 최근 개선 여부로 맥락을 정한 뒤
@@ -12,6 +13,13 @@ G2 (재계획): 밴딧이 변이를 고르면 계통 안에서 부모를 먼저 
     (config/adaptive.yaml의 replan). 무효과 → 새 가설, 상관 높음 → 다른 계통과 교차,
     부호 불일치·회전율·과적합·슬롯 불안정 → 고칠 단계(target)를 고정한 변이 + 자식 검사(코드).
     약함·통과는 G1과 같다. 밴딧은 실제로 한 행동으로 갱신한다.
+
+G3 (예산 배분, config/adaptive.yaml의 budget): 진화 라운드의 자식 자리를 활용·탐색으로 나눈다.
+    탐색 자리 수 = round(자식 수 × 비율), 비율은 기본 0.34, 전체 정체(최고 점수가 stagnation 라운드 그대로)면 0.67.
+    탐색 자리는 새 가설 계통이고 카테고리는 활성 풀에서 가장 적은 것 (카테고리 쿼터; E의 카테고리 초과 주입도 탐색 자리로 센다).
+    활용 자리는 밴딧이 변이·교차 중에서 고른다 (밴딧의 새 가설 팔은 쓰지 않는다). G2 재계획은 그대로.
+    계통 종료: 마지막 개선 이후 계통 최고를 못 넘은 자식이 연속 3개이고 계통 최고가 τ 미만이면 부모로 고르지 않는다.
+    G2 슬롯 불안정 규칙의 결함 보완: 부모 조합 수를 줄일 수 없으면 '줄이기' 검사 없이 슬롯 변이만 강제한다.
 
 아래는 E의 설명이다.
 
@@ -74,6 +82,7 @@ def main() -> None:
     ap.add_argument("--init-rounds", type=int, default=None, help="스모크 테스트용 (프로토콜에서는 쓰지 않는다)")
     ap.add_argument("--task-bandit", action="store_true", help="G1: 작업 선택 밴딧")
     ap.add_argument("--replan", action="store_true", help="G2: 실패 원인 기반 재계획 (--task-bandit 필요)")
+    ap.add_argument("--budget-alloc", action="store_true", help="G3: 탐색 예산 배분·계통 종료 (--replan 필요)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
@@ -95,6 +104,11 @@ def main() -> None:
     if not args.task_bandit:
         raise SystemExit("켤 장치를 하나 이상 지정하라 (--task-bandit)")
     rp = Replanner() if args.replan else None
+    if args.budget_alloc and not args.replan:
+        raise SystemExit("--budget-alloc은 --replan 위에 쌓는다")
+    bcfg = load_yaml("adaptive.yaml")["budget"] if args.budget_alloc else None
+    alloc_log: list[dict] = []
+    lin_fail: dict[int, int] = {}
     replans: list[dict] = []
     replan_out: list[dict] = []                   # 평가까지 간 재계획 자식 (보상 기록)
     bandit = TaskBandit(np.random.default_rng(args.seed + 7919))   # 밴딧 난수는 채우기 난수와 분리
@@ -126,6 +140,9 @@ def main() -> None:
                "slots_text": slots_to_text({k: s.spec for k, s in t.slots.items()}), "fidelity": fidelity,
                "rationale": rationale}
         ind["lineage"] = pool[parents[0]]["lineage"] if parents else ind["id"]
+        if parents:                                       # G3: 마지막 개선 이후 계통 최고를 못 넘은 연속 자식 수
+            lb = max(fit(p) for p in pool if p["lineage"] == ind["lineage"])
+            lin_fail[ind["lineage"]] = 0 if fit(ind) > lb else lin_fail.get(ind["lineage"], 0) + 1
         ind["max_corr"], ind["similar"] = most_similar(r["reb_ranks"], pool)
         ind["failure"] = diag.classify(r, ind["max_corr"])
         pool.append(ind)
@@ -175,21 +192,44 @@ def main() -> None:
                 if pf is not None:
                     replan_out.append({"failure": pf, "action": a, "success": False, "valid": False})
 
+            open_lin = {p["lineage"] for p in dm.active} - dm.terminated
+            n_explore = 0
+            if bcfg is not None:                          # G3: 활용·탐색 자리 나누기
+                g_stag = len(best_hist) > args.stagnation and best_hist[-1] <= best_hist[-1 - args.stagnation]
+                share = bcfg["explore_share_stagnant"] if g_stag else bcfg["explore_share"]
+                n_explore = args.children if not open_lin else int(round(args.children * share))
+                cat_cnt = Counter(p["hypothesis"].category for p in dm.active)
+                alloc_log.append({"round": round_, "stagnant": bool(g_stag), "explore": n_explore,
+                                  "open_lineages": len(open_lin), "terminated": len(dm.terminated)})
             for i in range(args.children):
                 if i == 0 and over_cat:                   # E의 카테고리 규칙은 그대로
                     children += [(c, None, "inject_category", act_median, None) for c in inject(round_, seed, over_cat)]
+                    if bcfg is not None:
+                        cat_cnt[over_cat] += 1
+                    continue
+                if i < n_explore:                         # G3 탐색 자리: 새 가설 계통 (카테고리 쿼터)
+                    cat = None
+                    if bcfg["category_quota"]:
+                        cands = [c for c in cgen.categories if c != "other"]
+                        cat = min(cands, key=lambda c: (cat_cnt.get(c, 0), cands.index(c)))
+                        cat_cnt[cat] += 1
+                    children += [(c, None, "explore", act_median, None) for c in inject(round_, seed + 31 * i, cat)]
                     continue
                 L = dm.pick_lineage()
                 ctx = lineage_context(lineage_best, L, bandit.window)
-                multi = len({p["lineage"] for p in dm.active}) >= 2
-                a = bandit.choose(ctx, ("mutate", "crossover", "inject") if multi else ("mutate", "inject"))
+                multi = len(open_lin if bcfg is not None else {p["lineage"] for p in dm.active}) >= 2
+                if bcfg is not None:                      # G3 활용 자리: 새 가설은 탐색 자리가 맡는다
+                    a = bandit.choose(ctx, ("mutate", "crossover") if multi else ("mutate",))
+                else:
+                    a = bandit.choose(ctx, ("mutate", "crossover", "inject") if multi else ("mutate", "inject"))
                 p, pf = None, None
                 rule = (None, None, "")
                 if a == "mutate" and rp is not None:      # G2: 부모의 실패 유형으로 행동을 다시 정한다
                     p = dm.pick_parent(args.tournament, lineage=L)
                     pf = p["failure"]
                     a = rp.action(p["failure"], multi)
-                    rule = rp.mutation_rule(p["failure"]) if a == "mutate" else rule
+                    rule = (rp.mutation_rule(p["failure"], *((p, cfg["min_fill_combinations"]) if bcfg else ()))
+                            if a == "mutate" else rule)
                     replans.append({"round": round_, "failure": p["failure"], "action": a,
                                     "target": list(rule[0]) if rule[0] else None})
                 if a == "inject":
@@ -232,12 +272,20 @@ def main() -> None:
                         ind["bandit"] = {"ctx": ctx, "action": a, "ref": ref, "parent_failure": pf}
                     if pf is not None:
                         replan_out.append({"failure": pf, "action": a, "success": ok, "valid": ind is not None})
+                elif ind is not None:
+                    ind["slot"] = a                       # 밴딧 밖 자리: inject_category | explore (G3)
             stagnant = False
             kind = "진화" + (f" (카테고리 초과 → {over_cat})" if over_cat else "")
         best = max((fit(p) for p in pool), default=-np.inf)
         best_hist.append(best)
         for L in {p["lineage"] for p in pool}:            # 계통별 최고 점수 기록 (맥락 판정용)
             lineage_best.setdefault(L, []).append(max(fit(p) for p in pool if p["lineage"] == L))
+        if bcfg is not None:                              # G3: 계통 종료
+            pat = bcfg["terminate"]["patience_children"]
+            for L, n in lin_fail.items():
+                lb = max(fit(p) for p in pool if p["lineage"] == L)
+                if L not in dm.terminated and n >= pat and (not bcfg["terminate"]["below_threshold"] or lb < tau):
+                    dm.terminated.add(L)
         dmet = dm.metrics()
         div_file.write(json.dumps({"round": round_, "trials": trials.n, "forbidden": dm.forbidden(), **dmet,
                                    "bandit": bandit.posterior_means()},
@@ -259,7 +307,11 @@ def main() -> None:
     div_file.close()
 
     s = cgen.stats
-    summary = {"run_id": run_id, "method": "G", "devices": {"task_bandit": args.task_bandit, "replan": args.replan},
+    summary = {"run_id": run_id, "method": "G", "devices": {"task_bandit": args.task_bandit, "replan": args.replan,
+                                                            "budget_alloc": args.budget_alloc},
+               "budget_alloc": {"rounds": alloc_log, "terminated": sorted(dm.terminated),
+                                "explore_children": sum(1 for p in pool if p.get("slot") == "explore")}
+               if bcfg is not None else None,
                "replan": {"requests": len(replans),
                           "by_failure": {f"{f}->{a}": n for (f, a), n in
                                          Counter((r["failure"], r["action"]) for r in replans).items()},

@@ -42,6 +42,13 @@ def _check(kind: str, parent: dict, h: Hypothesis, t: Template) -> None:
         raise ValueError(kind)
 
 
+def can_narrow(t: Template, min_combinations: int) -> bool:
+    """슬롯 하나에서 값을 하나 빼도 조합 수가 하한 이상인가."""
+    n = t.n_combinations()
+    return any(len(s.allowed) >= 2 and n // len(s.allowed) * (len(s.allowed) - 1) >= min_combinations
+               for s in t.slots.values())
+
+
 class Replanner:
     def __init__(self, cfg: dict | None = None):
         self.rules = cfg if cfg is not None else load_yaml("adaptive.yaml")["replan"]
@@ -57,17 +64,22 @@ class Replanner:
             return "inject"
         return a
 
-    def mutation_rule(self, failure: str) -> tuple[tuple[str, ...] | None, callable | None, str]:
-        """(허용 target, 자식 검사 함수(parent, h, t), 프롬프트 지시문). 규칙이 없으면 (None, None, "")."""
+    def mutation_rule(self, failure: str, parent: dict | None = None, min_combinations: int | None = None
+                      ) -> tuple[tuple[str, ...] | None, callable | None, str]:
+        """(허용 target, 자식 검사 함수(parent, h, t), 프롬프트 지시문). 규칙이 없으면 (None, None, "").
+        parent·min_combinations를 주면 (G3) 지킬 수 없는 '줄이기' 검사를 뺀다: 슬롯 값을 하나 빼면 조합 하한 밑."""
         r = self.rule(failure)
         if r.get("action", "mutate") != "mutate" or "target" not in r:
             return None, None, ""
         targets = tuple(r["target"]) if isinstance(r["target"], list) else (r["target"],)
         kind = r.get("check")
+        if kind == "narrower" and parent is not None and min_combinations is not None                 and not can_narrow(parent["template"], min_combinations):
+            kind = None
         check = (lambda parent, h, t: _check(kind, parent, h, t)) if kind else None
         text = (f"\n\n재계획 규칙 (실패 유형에 따라 고정, 코드가 검사한다): target은 {' 또는 '.join(targets)}만 쓴다. "
                 + {"hypothesis_changed": "가설의 방향이나 메커니즘을 바꿔라.",
                    "smoother": f"평활 연산({', '.join(SMOOTH_OPS)})을 더하거나 가장 짧은 윈도우를 늘려 회전율을 낮춰라.",
                    "simpler": "노드 수를 부모보다 줄여 구조를 단순하게 하라.",
-                   "narrower": "슬롯 조합 수를 부모보다 줄여라 (성과가 좋은 채우기 쪽 값을 남긴다)."}.get(kind, ""))
+                   "narrower": "슬롯 조합 수를 부모보다 줄여라 (성과가 좋은 채우기 쪽 값을 남긴다)."}.get(
+                       kind, "슬롯 허용 목록을 바꿔라 (성과가 좋은 채우기 쪽으로)." if targets == ("slots",) else ""))
         return targets, check, text

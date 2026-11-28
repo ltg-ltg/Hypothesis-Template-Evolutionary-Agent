@@ -119,3 +119,18 @@ def test_g2_smoother_and_simpler_checks():
         _check("smoother", P, H, P["template"])
     with pytest.raises(ExprError):
         _check("simpler", P, H, t_smooth)
+
+
+def test_g3_slot_unstable_fallback_and_termination_filter():
+    from hte.gen.diversity import DiversityManager
+    from hte.gen.replan import Replanner, can_narrow
+    assert not can_narrow(P["template"], 3)                      # 1 × 3 → 줄이면 2 < 3
+    rp = Replanner()
+    targets, check, text = rp.mutation_rule("slot_unstable", P, 3)
+    assert targets == ("slots",) and check is None and "허용 목록을 바꿔라" in text
+    assert rp.mutation_rule("slot_unstable")[1] is not None      # G2는 그대로
+    dm = DiversityManager(G, np.random.default_rng(0))
+    a, b = {**P, "lineage": 0}, {**P2, "id": 1, "lineage": 1}
+    dm.active = [a, b]
+    dm.terminated = {0}
+    assert all(dm.pick_lineage() == 1 for _ in range(10))
