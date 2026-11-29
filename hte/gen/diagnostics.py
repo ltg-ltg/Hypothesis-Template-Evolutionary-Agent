@@ -17,6 +17,7 @@ from ..eval.metrics import signal_corr
 FAILURE_KO = {
     "pass": "통과", "sign_mismatch": "방향 반대", "no_effect": "효과 없음", "high_turnover": "회전율 과다(비용에 잠식)",
     "overfit": "학습→검증 하락", "slot_unstable": "슬롯 값에 민감", "high_corr": "기존 신호와 중복", "weak": "약함(기준 미달)",
+    "known_factor": "알려진 팩터의 재발견",
 }
 FAILURE_HINT = {
     "sign_mismatch": "가설의 방향이나 메커니즘을 다시 검토하거나 버린다",
@@ -26,6 +27,8 @@ FAILURE_HINT = {
     "slot_unstable": "슬롯 허용 목록을 줄이거나 바꾼다",
     "high_corr": "다른 카테고리·정보 유형으로 간다",
     "weak": "효과가 약하다. 결합(다른 특성과 곱하거나 더하기)이나 조건을 더하는 것을 검토한다",
+    "known_factor": ("성과의 대부분이 알려진 팩터(소형주·비유동성·이익수익률·장부가/시총·저변동성·모멘텀·단기 반전)에서 온다. "
+                     "그 노출로 설명되지 않는 정보(다른 정보 유형·조건·상호작용)를 더하거나 바꾼다"),
     "pass": "",
 }
 
@@ -94,7 +97,8 @@ def diagnosis_text(ind: dict) -> str:
     h = ind["hypothesis"]
     lines = [f"가설: {h.brief()}", f"  메커니즘: {h.mechanism}",
              f"템플릿: {ind['template'].text} | {ind['slots_text']}",
-             f"점수 {_num(ind['score'])} (K번 채운 중앙값), 실패 유형: {FAILURE_KO[ind['failure']]}"
+             (ind["fitness_text"] if ind.get("fitness_text") else f"점수 {_num(ind['score'])} (K번 채운 중앙값)")
+             + f", 실패 유형: {FAILURE_KO[ind['failure']]}"
              + (f" → 권장: {FAILURE_HINT[ind['failure']]}" if FAILURE_HINT.get(ind["failure"]) else ""),
              "             학습      검증",
              f"  IR 비용 전  {_num(ind.get('ir_gross_train')):>6}  {_num(ind.get('ir_gross_valid')):>6}",

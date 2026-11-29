@@ -2,6 +2,7 @@
 
     python -m hte.run.select --runs A_s0 B_q_s0 ...       # 실행 id (방식은 id 앞부분 또는 시행 로그의 method)
     python -m hte.run.select --protocol-runs               # protocol.yaml의 모든 방식 × 시드
+    python -m hte.run.select --protocol protocol_v2.yaml --runs ...   # v2 규칙 (새로움 관문) → artifacts/selections_v2/
 """
 from __future__ import annotations
 
@@ -31,24 +32,31 @@ def main() -> None:
     ap.add_argument("--runs", nargs="*", default=[])
     ap.add_argument("--protocol-runs", action="store_true")
     ap.add_argument("--force", action="store_true", help="이미 동결한 선택을 다시 만든다 (테스트를 열기 전에만)")
+    ap.add_argument("--protocol", default="protocol.yaml")
     args = ap.parse_args()
-    protocol = load_yaml("protocol.yaml")
+    protocol = load_yaml(args.protocol)
     runs = protocol_run_ids(protocol) if args.protocol_runs else \
         [(r, load_trials(r)["method"].iloc[0]) for r in args.runs]
     g, panels = Grammar(), Panels.load()
     data = EvalData.build(panels)                       # 탐색 모드: 테스트 행 없음
     ev = Evaluator.from_panels(g, panels, rows=data.rows)
-    SEL_DIR.mkdir(parents=True, exist_ok=True)
+    novelty = None
+    sel_dir = SEL_DIR
+    if protocol["version"] >= 2:
+        from ..eval.novelty import FactorLibrary
+        novelty = FactorLibrary(g, ev, data, load_yaml(protocol["selection"]["novelty"]))
+        sel_dir = SEL_DIR.parent / f"selections_v{protocol['version']}"
+    sel_dir.mkdir(parents=True, exist_ok=True)
     opened = (ROOT / "artifacts" / "test_access.jsonl").exists()
     for run_id, method in runs:
-        path = SEL_DIR / f"{run_id}.json"
+        path = sel_dir / f"{run_id}.json"
         if path.exists() and not args.force:
             print(f"{run_id}: 이미 동결됨, 건너뛴다")
             continue
         if path.exists() and opened:
             raise RuntimeError("테스트를 연 뒤에는 선택을 다시 만들 수 없다")
         print(f"== {run_id} ({method})")
-        sel = freeze(select_run(run_id, method, g, ev, data, protocol))
+        sel = freeze(select_run(run_id, method, g, ev, data, protocol, novelty=novelty))
         path.write_text(json.dumps(sel, ensure_ascii=False, indent=1, default=_json_default), encoding="utf-8")
         print(f"   기준 {sel['threshold']:.3f} (q={sel['threshold_quantile']}), 후보 {sel['n_candidates']}, "
               f"점수 통과 {sel['n_pass_score']}, 선택 {sel['n_selected']} → {path.name}")

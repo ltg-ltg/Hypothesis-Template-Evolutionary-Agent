@@ -112,7 +112,8 @@ def evaluate_adopted(exprs: list[str], g: Grammar, ev: Evaluator, data: EvalData
 
 
 def select_run(run_id: str, method: str, g: Grammar, ev: Evaluator, data: EvalData, protocol: dict,
-               log=print) -> dict:
+               log=print, novelty=None) -> dict:
+    """novelty: 프로토콜 v2의 FactorLibrary. 주면 부호 검사 뒤에 새로움 관문(잔차 t)을 적용한다."""
     sel_cfg, ctl = protocol["selection"], protocol["control"]
     trials = load_trials(run_id)
     tau, q, n_ctl = control_threshold(ctl["runs"], len(trials), ctl["quantile_cap"])
@@ -143,6 +144,8 @@ def select_run(run_id: str, method: str, g: Grammar, ev: Evaluator, data: EvalDa
               and not rec["hypothesis"].get("post_hoc")          # 자유 형식(사후 가설)은 부호 일치 검사를 하지 않는다
               and not ((rec["ic_train"] or 0) > 0 and (rec["ic_valid"] or 0) > 0)):
             rec["status"] = "fail_sign"            # 가설의 기대 방향과 실제 방향이 다르다
+        elif novelty is not None and not _novel(rec, a, novelty):
+            rec["status"] = "fail_novelty"         # 알려진 팩터를 빼면 관문을 못 넘는다 (v2)
         else:
             corrs = [abs(signal_corr(a.reb_ranks, b.reb_ranks)) for b in chosen]
             rec["max_corr_selected"] = max(corrs) if corrs else None
@@ -162,8 +165,15 @@ def select_run(run_id: str, method: str, g: Grammar, ev: Evaluator, data: EvalDa
            "n_trials": len(trials), "n_candidates": len(cands), "threshold": tau, "threshold_quantile": q,
            **({"threshold_freeform": tau_ff, "n_selected_freeform": n_ff_chosen} if has_ff else {}),
            "n_control_templates": n_ctl, "n_pass_score": len(records),
-           "n_selected": sum(r["status"] == "selected" for r in records), "candidates": records}
+           "n_selected": sum(r["status"] == "selected" for r in records), "candidates": records,
+           **({"novelty_version": novelty.cfg["version"]} if novelty is not None else {})}
     return out
+
+
+def _novel(rec: dict, a: Adopted, novelty) -> bool:
+    r = novelty.evaluate(a.signal)
+    rec.update({"resid_t": r["t"], "resid_ir_net_train": r["ir_net_train"], "resid_ir_net_valid": r["ir_net_valid"]})
+    return bool(np.isfinite(r["t"]) and r["t"] >= novelty.cfg["gate"]["min_t_resid"])
 
 
 def freeze(selection: dict) -> dict:

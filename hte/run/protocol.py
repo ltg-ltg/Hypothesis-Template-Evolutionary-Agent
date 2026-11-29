@@ -36,8 +36,9 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--only", nargs="*", default=None, help="이 방식만 (예: A R)")
     ap.add_argument("--seeds", nargs="*", type=int, default=None, help="추가 시드 (protocol.yaml의 extra_seeds에 적은 것)")
+    ap.add_argument("--protocol", default="protocol.yaml", help="protocol_v2.yaml = v2 실행")
     args = ap.parse_args()
-    protocol = load_yaml("protocol.yaml")
+    protocol = load_yaml(args.protocol)
     jobs = []
     if args.seeds is not None and not set(args.seeds) <= set(protocol["seeds"]) | set(protocol.get("extra_seeds", [])):
         raise SystemExit("protocol.yaml의 seeds·extra_seeds에 없는 시드다")

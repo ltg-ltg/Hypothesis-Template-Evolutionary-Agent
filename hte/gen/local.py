@@ -1,0 +1,89 @@
+"""국소 변이 (프로토콜 v2, P2). LLM 없이 코드가 템플릿을 한 군데만 바꾼다.
+
+원인 분석 C: LLM 변이는 97%가 구조를 바꿔 부모를 버린다 (유전율 0.33). 구조를 유지한 변이만 개선 쪽이었다.
+여기서는 부모 템플릿에서 한 곳만 바꾼 변형을 모두 만들고, 검사를 통과한 것 중 하나를 고른다.
+
+이동 (한 번에 하나)
+- 연산자 교체: 같은 종류·같은 단위 규칙의 연산자끼리 (아래 SWAP)
+- 윈도우 슬롯 이동: scales는 이웃 시간 척도로, values는 ×0.5 또는 ×2 (반올림, 1 이상)
+필드 슬롯과 수식 모양은 바꾸지 않는다. 방향(부호)은 v2의 자동 정렬이 맡는다.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from ..eval.template_eval import check_fill_space
+from ..expr.grammar import Grammar, Template
+from ..expr.nodes import ExprError, Node
+
+SWAP = [("ts_mean", "ts_decay", "ts_min", "ts_max"), ("ts_zscore", "ts_rank"), ("rank", "zscore"), ("log", "slog")]
+SCALES = ("short", "mid", "long")
+
+
+def _replace_at(node: Node, path: tuple[int, ...], op: str) -> Node:
+    if not path:
+        return Node(op, node.children, name=node.name, value=node.value, window=node.window, wslot=node.wslot)
+    kids = list(node.children)
+    kids[path[0]] = _replace_at(kids[path[0]], path[1:], op)
+    return Node(node.op, tuple(kids), name=node.name, value=node.value, window=node.window, wslot=node.wslot)
+
+
+def _paths(node: Node, path=()):
+    yield path, node
+    for i, c in enumerate(node.children):
+        yield from _paths(c, path + (i,))
+
+
+class LocalMutator:
+    def __init__(self, g: Grammar, min_combinations: int):
+        self.g, self.min_combinations = g, min_combinations
+        self.group = {op: grp for grp in SWAP for op in grp}
+        self.stats = {"requested": 0, "made": 0, "no_variant": 0}
+
+    def variants(self, t: Template) -> list[tuple[str, Template]]:
+        specs = {k: dict(s.spec) for k, s in t.slots.items()}
+        out = []
+        for path, n in _paths(t.expr):                                   # 연산자 교체
+            for alt in self.group.get(n.op, ()):
+                if alt != n.op:
+                    out.append((f"op:{n.op}->{alt}", _replace_at(t.expr, path, alt), specs))
+        for name, s in t.slots.items():                                  # 윈도우 슬롯 이동
+            if s.kind != "window":
+                continue
+            sp = s.spec
+            moves = []
+            if "scales" in sp:
+                idx = sorted(SCALES.index(x) for x in sp["scales"] if x in SCALES)
+                if idx and idx[0] > 0:
+                    moves.append(("down", {"scales": [SCALES[i - 1] for i in idx]}))
+                if idx and idx[-1] < len(SCALES) - 1:
+                    moves.append(("up", {"scales": [SCALES[i + 1] for i in idx]}))
+            elif "values" in sp:
+                for tag, f in (("half", 0.5), ("double", 2.0)):
+                    vals = sorted({max(1, int(round(v * f))) for v in sp["values"]})
+                    if vals != sorted(sp["values"]):
+                        moves.append((tag, {"values": vals}))
+            for tag, new in moves:
+                out.append((f"window:{name}:{tag}", t.expr, {**specs, name: new}))
+        res = []
+        for desc, expr, sp in out:
+            try:
+                v = self.g.template(expr, sp)
+                check_fill_space(v, self.min_combinations)
+            except ExprError:
+                continue
+            res.append((desc, v))
+        return res
+
+    def mutate(self, t: Template, rng: np.random.Generator, accept) -> tuple[str, Template] | None:
+        """accept(template) → True면 받는다 (가설 규칙·금지 패턴·중복 검사는 호출 쪽이 준다)."""
+        self.stats["requested"] += 1
+        cands = self.variants(t)
+        order = rng.permutation(len(cands)) if cands else []
+        for i in order:
+            desc, v = cands[i]
+            if accept(v):
+                self.stats["made"] += 1
+                return desc, v
+        self.stats["no_variant"] += 1
+        return None

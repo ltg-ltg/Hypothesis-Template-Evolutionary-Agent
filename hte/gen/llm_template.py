@@ -40,6 +40,7 @@ class LLMTemplateGeneratorB:
         self.system = SYSTEM_B.format(spec=grammar_spec(grammar),
                                     rules=TEMPLATE_RULES.format(min_comb=min_combinations, orientation=ORIENT_B))
         self.stats = GenStats()
+        self.score_desc: str | None = None        # v2: 피드백의 점수 설명을 바꾼다 (적합도)
 
     def _feedback(self, history: list[dict], n_best: int = 12, n_recent: int = 8) -> str:
         """점수만 주는 피드백: 상위 n_best개와 최근 n_recent개."""
@@ -50,20 +51,23 @@ class LLMTemplateGeneratorB:
         recent = [h for h in history[-n_recent:] if h not in best]
         fmt = lambda h: f"- 점수 {h['score']:+.2f} | {h['template']} | {slots_to_text(h['slots'])}" \
             if h.get("score") == h.get("score") else f"- 점수 없음(신호가 거의 비었다) | {h['template']}"
-        out = [f"지금까지 {len(history)}개 템플릿을 평가했다. 점수가 높을수록 좋다 "
-               "(학습·검증 구간의 비용 차감 IR을 합치고 두 구간 차이를 감점한 값, K번 채운 중앙값).",
+        out = [f"지금까지 {len(history)}개 템플릿을 평가했다. " + (self.score_desc or "점수가 높을수록 좋다 "
+               "(학습·검증 구간의 비용 차감 IR을 합치고 두 구간 차이를 감점한 값, K번 채운 중앙값)."),
                "상위 템플릿:", *map(fmt, best)]
         if recent:
             out += ["최근 템플릿:", *map(fmt, recent)]
         return "\n".join(out)
 
-    def generate(self, n: int, history: list[dict], seen: set[str], seed: int | None = None) -> list[Template]:
+    def generate(self, n: int, history: list[dict], seen: set[str], seed: int | None = None,
+                 user: str | None = None, extra_check=None, tag: str = "generate") -> list[Template]:
+        """user: 요청 본문을 바꾼다 (v2-B 변이·교차). extra_check(t): 어기면 ExprError (금지 패턴 등)."""
         self.stats.requested += n
-        user = (f"{self._feedback(history)}\n\n"
-                f"새 템플릿 {n}개를 만들어라. 위 템플릿과 구조가 겹치지 않게, 서로도 다르게 만들어라.")
+        if user is None:
+            user = (f"{self._feedback(history)}\n\n"
+                    f"새 템플릿 {n}개를 만들어라. 위 템플릿과 구조가 겹치지 않게, 서로도 다르게 만들어라.")
         msgs = [{"role": "system", "content": self.system}, {"role": "user", "content": user}]
         out: list[Template] = []
-        pending = self._ask(msgs, seed, tag="generate")
+        pending = self._ask(msgs, seed, tag=tag)
         for round_ in range(self.repair_rounds + 1):
             errors = []
             for item in pending:
@@ -71,6 +75,8 @@ class LLMTemplateGeneratorB:
                 try:
                     t = self.g.template(item["expr"], slots_from_llm(item["slots"]))
                     check_fill_space(t, self.min_combinations)
+                    if extra_check is not None:
+                        extra_check(t)
                 except (ExprError, KeyError, TypeError, ValueError) as e:
                     errors.append((item, str(e)))
                     continue

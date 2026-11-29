@@ -1,0 +1,16 @@
+# 방식 v2 (프로토콜 v2) 공통 코어. 2026-11-29 실행 전에 고정. 근거: docs/analysis_root_cause.md
+version: 1
+fitness:                      # P1 목표 정렬: 적합도 = min(t_raw, t_resid). 둘 다 1.65 이상이면 최종 관문(t·새로움)을 넘는다
+  # t_raw   = 채우기별 학습+검증 순초과수익 NW t의 중앙값 (최종 t 관문과 같은 계산)
+  # t_resid = 채우기 신호 순위 평균에서 알려진 팩터(config/novelty.yaml)를 뺀 잔차의 비용 전 t (최종 새로움 관문과 같은 계산)
+  gate_t: 1.65
+auto_orient: true             # P4 방향: 평가 뒤 학습 IC 중앙값 < 0이면 방향을 뒤집어 한 번 다시 평가한다 (학습 정보만)
+init_rounds: 3                # P4: 초기화는 카테고리를 강제로 돌지 않는다. H는 라운드마다 가설 3개(카테고리 자유), B는 템플릿 6개
+category_forcing: false       # P4: E의 카테고리 비중 상한 주입을 쓰지 않는다
+local:                        # P2 국소 변이 (hte/gen/local.py): 코드가 한 군데만 바꾼다. LLM 호출 없음
+  min_lineage_fitness: 1.0    # 계통 최고 적합도가 이 이상인 계통에서만 국소 변이를 고를 수 있다
+bandit:                       # G1 작업 선택 밴딧 + 국소 변이 팔. 보상 = 자식 적합도 > 기준 (변이·국소: 부모, 교차: 높은 부모, 새 제안: 활성 중앙값)
+  improve_window: 3
+  priors:
+    improving: {mutate: [2, 1], crossover: [1, 1], inject: [1, 2], local: [2, 1]}
+    stagnant:  {mutate: [1, 2], crossover: [2, 1], inject: [2, 1], local: [1, 1]}

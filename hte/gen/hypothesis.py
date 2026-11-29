@@ -162,6 +162,7 @@ class LLMHypothesisGeneratorC:
         self.hyp_schema = _hyp_schema(list(self.categories), self.info_types)
         self.stats = GenStatsC()
         self.next_id = 0
+        self.score_desc: str | None = None        # v2: 피드백의 점수 설명을 바꾼다 (적합도)
 
     # ------------------------------------------------------------ 1. 가설
     def _feedback(self, history: list[dict], n_best: int = 8, n_recent: int = 6) -> str:
@@ -177,8 +178,8 @@ class LLMHypothesisGeneratorC:
         recent = [kv for kv in items[-n_recent:] if kv not in best]
         fmt = lambda kv: (f"- {kv[1]['brief']}\n    템플릿 점수: "
                           + ", ".join("없음" if s != s else f"{s:+.2f}" for s in kv[1]["scores"]))
-        out = [f"지금까지 가설 {len(by_h)}개를 평가했다. 점수가 높을수록 좋다 (학습·검증 구간 비용 차감 IR을 합치고 "
-               "두 구간 차이를 감점한 값, 템플릿을 여러 번 채운 중앙값. 방향은 가설의 direction을 적용한 값).",
+        out = [f"지금까지 가설 {len(by_h)}개를 평가했다. " + (self.score_desc or "점수가 높을수록 좋다 (학습·검증 구간 비용 차감 IR을 합치고 "
+               "두 구간 차이를 감점한 값, 템플릿을 여러 번 채운 중앙값. 방향은 가설의 direction을 적용한 값)."),
                "점수가 높은 가설:", *map(fmt, best)]
         if recent:
             out += ["최근 가설:", *map(fmt, recent)]

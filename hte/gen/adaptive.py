@@ -16,7 +16,7 @@ class TaskBandit:
         cfg = cfg or load_yaml("adaptive.yaml")["task_selection"]
         self.rng = rng
         self.window = int(cfg["improve_window"])
-        self.ab = {ctx: {a: list(map(float, cfg["priors"][ctx][a])) for a in ACTIONS} for ctx in cfg["priors"]}
+        self.ab = {ctx: {a: list(map(float, ab)) for a, ab in cfg["priors"][ctx].items()} for ctx in cfg["priors"]}
         self.history: list[dict] = []
 
     def choose(self, ctx: str, allowed: tuple[str, ...] = ACTIONS) -> str:

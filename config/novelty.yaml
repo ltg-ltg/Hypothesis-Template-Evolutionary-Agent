@@ -1,0 +1,22 @@
+# 새로움 관문 (프로토콜 v2, 2026-11-29 고정). docs/analysis_root_cause.md F의 결과를 보고 만들었다.
+# 알려진 팩터 라이브러리를 날짜별 횡단면 회귀로 뺀 잔차 신호가 관문을 넘어야 '새로운 신호'로 본다.
+# 라이브러리 5개(소형주~저변동성)는 원인 분석에서 쓴 것, 모멘텀·단기 반전 2개는 결과를 보기 전에 더했다.
+version: 1
+library:
+  small_size:   "neg(market_cap)"
+  illiquid:     "neg(ts_mean(trading_value, 60))"
+  earn_yield:   "div(operating_income_ttm, market_cap)"
+  book_to_mkt:  "div(equity, market_cap)"
+  low_vol:      "neg(ts_std(returns, 60))"
+  momentum:     "ts_pct(ts_delay(close, 20), 230)"     # 12-1개월 모멘텀
+  st_reversal:  "neg(ts_pct(close, 5))"                # 1주 반전
+residual:
+  # 리밸런싱 신호일마다: rank(후보) = a + Σ b_k·rank(팩터_k) + e  (최소제곱). 잔차 e를 신호로 평가한다.
+  # 팩터 값이 없는 종목은 그 팩터 순위를 0.5로 채운다 (후보 신호의 커버리지는 그대로).
+  min_names: 50
+  fill_missing_rank: 0.5
+gate:
+  min_t_resid: 1.65              # 잔차 신호의 학습+검증 주간 초과수익(비용 전) Newey-West t 하한
+  # 비용 전으로 정한 이유 (후보 채점 전, 라이브러리 팩터 자체로 점검하고 정함): 잔차는 순위 잡음에 가까워 회전율이
+  # 0.7 안팎으로 커진다. 비용 후로 재면 잔차화가 만든 회전율을 벌하게 된다. 비용은 원래 신호의 t 관문(비용 후)이 이미 본다.
+  series: excess_gross
