@@ -1,0 +1,12 @@
+                     n  same_struct  same_tmpl  info_jaccard
+op                                                          
+crossover          312         0.00       0.00          0.50
+mutate:hypothesis  253         0.06       0.06          0.33
+mutate:slots         8         1.00       1.00          1.00
+mutate:structure    69         0.00       0.00          1.00
+
+부모 IR_comb≥0.3: 구조 유지 여부별 자식−부모 중앙값
+             size  median  <lambda_0>
+same_struct                          
+False         175  -0.718       0.126
+True            5   0.078       0.600

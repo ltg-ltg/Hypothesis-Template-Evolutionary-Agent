@@ -1,0 +1,29 @@
+D1 방향 적용 후 학습 IC<0 비율 (채우기 단위)
+   B_d    전체 0.28
+   C_d    전체 0.39
+   D_d    전체 0.23 | init 0.28
+   E_d    전체 0.26 | init 0.31
+   G1_d   전체 0.24 | init 0.29
+   H2_d   전체 0.21 | init 0.28
+
+D2 신호 없는 카테고리(momentum·reversal·volatility·other)에 쓴 시행 비율 / size에 쓴 비율
+   C_d    죽은 카테고리 0.28, size 0.05, 그 외 통과율 0.023
+   D_d    죽은 카테고리 0.21, size 0.04, 그 외 통과율 0.063
+   E_d    죽은 카테고리 0.23, size 0.06, 그 외 통과율 0.058
+   G1_d   죽은 카테고리 0.24, size 0.05, 그 외 통과율 0.116
+   H2_d   죽은 카테고리 0.28, size 0.11, 그 외 통과율 0.115
+
+D3 통과 채우기 필드 포함 비율: B_d vs 가설 방식
+   B_d      n= 50 market_cap 0.46, trading_value 0.10, shares 0.00, volume 0.00, close 0.00, operating_income 0.56, net_income 0.24, revenue 0.42, equity 0.06, assets 0.24, cfo 0.06
+   가설 방식    n=256 market_cap 0.53, trading_value 0.21, shares 0.08, volume 0.01, close 0.07, operating_income 0.35, net_income 0.21, revenue 0.20, equity 0.11, assets 0.20, cfo 0.08
+   전체 시행 대비 market_cap 사용: B_d 0.25 | 가설 방식 0.27
+
+D4 정합성 점수별 템플릿 IR_comb 중앙값·관문 통과율:
+            n    med   gate
+fidelity                   
+3         134 -0.655  0.030
+4         291 -0.278  0.041
+5         520 -0.438  0.067
+
+D5 템플릿 크기(대략적 노드 수) 중앙값: {'B_d': 6.5, 'C_d': 5.0, 'D_d': 7.0, 'E_d': 7.0, 'G1_d': 7.0, 'H2_d': 9.0}
+   필드 슬롯 수 중앙값: {'B_d': 2.0, 'C_d': 2.0, 'D_d': 2.0, 'E_d': 2.0, 'G1_d': 2.0, 'H2_d': 2.0}

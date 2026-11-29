@@ -1,0 +1,39 @@
+F1 기준 팩터 (단순 수식):
+   small_size   neg(market_cap)                            ir_tr +1.38, ir_va -0.71, ir_comb +0.86, turn +0.14, ir_gross_tr +1.91
+   illiquid     neg(ts_mean(trading_value, 60))            ir_tr +0.99, ir_va +0.72, ir_comb +0.92, turn +0.20, ir_gross_tr +2.12
+   earn_yield   div(operating_income_ttm, market_cap)      ir_tr +0.26, ir_va +0.62, ir_comb +0.35, turn +0.08, ir_gross_tr +0.68
+   book_to_mkt  div(equity, market_cap)                    ir_tr +0.36, ir_va +0.49, ir_comb +0.39, turn +0.10, ir_gross_tr +0.80
+   low_vol      neg(ts_std(returns, 60))                   ir_tr -0.57, ir_va +0.00, ir_comb -0.42, turn +0.13, ir_gross_tr -0.14
+
+관문(t≥1.65) 통과 후보 113개 (선택 62)
+
+F2 기준 팩터와의 순위 상관 (중앙값, |ρ|≥0.5 비율)
+   small_size   중앙 -0.05, |ρ|≥0.5 0.13
+   illiquid     중앙 -0.01, |ρ|≥0.5 0.16
+   earn_yield   중앙 +0.24, |ρ|≥0.5 0.16
+   book_to_mkt  중앙 +0.05, |ρ|≥0.5 0.09
+   low_vol      중앙 +0.05, |ρ|≥0.5 0.00
+
+F3 잔차 IR_comb (기준 팩터를 뺀 뒤 남는 성과)
+   ir_comb         중앙 +0.99, ≥0.6 비율 1.00
+   resid_size      중앙 +0.88, ≥0.6 비율 0.76
+   resid_size_liq  중앙 +0.84, ≥0.6 비율 0.73
+   resid_all       중앙 +0.43, ≥0.6 비율 0.31
+
+F4 방식별 (관문 통과 후보)
+         n  rho_size  rho_illiq  resid_all  resid_pass
+method                                                
+A       33     -0.06      -0.03       0.71        0.64
+B_d      8     -0.10      -0.01       0.57        0.50
+B_q      3     -0.10      -0.04       0.62        0.67
+D_d      5      0.50       0.89      -0.81        0.00
+E_d      6     -0.04       0.02       0.24        0.00
+G1_d    11      0.03       0.17       0.18        0.09
+G2_d    10     -0.07      -0.02       0.22        0.00
+G3_d     3      0.43       0.62       0.24        0.00
+H1_d    14      0.07       0.18      -0.19        0.21
+H2_d    17      0.18       0.34      -0.42        0.18
+H3_d     2     -0.00       0.07       0.42        0.50
+R        1     -0.08      -0.04       0.29        0.00
+
+F5 선택 후보 62개 순위 상관 행렬: 평균 |ρ| 0.37, 고유값 상위 [25.2, 12.8, 4.6, 3.2, 3.0], 유효 팩터 수(참여비) 4.5
