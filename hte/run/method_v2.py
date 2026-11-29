@@ -43,7 +43,7 @@ from ..gen.hypothesis import Hypothesis, LLMHypothesisGeneratorC, hypothesis_rec
 from ..gen.llm_template import LLMTemplateGeneratorB, _template_key
 from ..gen.local import LocalMutator, Smoother, map_fills, map_fills_scaled
 from ..gen.prompts import slots_to_text
-from ..llm.client import LLM
+from ..llm.client import LLM, LLMError
 
 log = logging.getLogger("hte.method_v2")
 RUNS_DIR = ROOT / "artifacts" / "runs"
@@ -203,6 +203,18 @@ def main() -> None:
         return ind
 
     # ------------------------------------------------------------ 생성 (판별)
+    def safe(fn, empty):
+        """2026-11-29 (Qwen 재현): 재시도 뒤에도 실패한 LLM 호출은 그 요청만 버린다 (호출 쪽은 빈 결과를 실패로 처리한다).
+        DeepSeek 실행에서는 이런 실패가 없었다."""
+        def wrapped(*a, **k):
+            try:
+                return fn(*a, **k)
+            except LLMError as e:
+                log.warning("LLM 호출 실패, 이 요청을 건너뛴다 (%s): %s", fn.__name__, e)
+                stats["llm_fail"] += 1
+                return empty
+        return wrapped
+
     def propose_new(round_, seed, n_hyp=1) -> list[tuple]:
         """새 제안 (초기화·새 제안 팔). 반환: [(h, t, fidelity, op, parents)]"""
         if V == "H":
@@ -263,6 +275,9 @@ def main() -> None:
         """P3: 계통 L의 활성 개체 중 평활화 대상 (비용 전 효과가 있고 비용 손실이 큰 개체)에서 비용 전 학습 IR 최고."""
         cands = [p for p in dm.active if p["lineage"] == L and smoother.eligible(p)]
         return max(cands, key=lambda p: p["ir_gross_train"]) if cands else None
+
+    propose_new, mutate, crossover = safe(propose_new, []), safe(mutate, None), safe(crossover, None)
+    fidelity = safe(cgen.fidelity, [])
 
     # ------------------------------------------------------------ 루프
     t_start, round_, best_hist = time.time(), 0, []
@@ -333,7 +348,7 @@ def main() -> None:
                     else:
                         children.append((out[0], ctx, a, fit(p), ""))
             if h_children:                                   # H: 정합성 미달 자식은 평가하지 않는다 (G1과 같음)
-                scored = cgen.fidelity([(c.hypothesis, c.template) for c, *_ in h_children], seed)
+                scored = fidelity([(c.hypothesis, c.template) for c, *_ in h_children], seed)
                 keep = {id(p.template): p.fidelity for p in scored}
                 for c, ctx, a, ref in h_children:
                     if id(c.template) in keep:
@@ -379,7 +394,7 @@ def main() -> None:
                "fitness_pass": sum(1 for p in pool if fit(p) >= gate),
                "t_raw_pass": sum(1 for p in pool if p["t_raw"] >= gate),
                "known_factor": sum(1 for p in pool if p["failure"] == "known_factor"),
-               "flipped": stats["flipped"], "local": local.stats,
+               "flipped": stats["flipped"], "local": local.stats, "llm_fail": stats["llm_fail"],
                "smooth": smoother.stats if smoother else None,
                "choices": {k[7:]: v for k, v in stats.items() if k.startswith("choose:")},
                "ops": dict(Counter(p["op"] for p in pool)), "failures": dict(Counter(p["failure"] for p in pool)),

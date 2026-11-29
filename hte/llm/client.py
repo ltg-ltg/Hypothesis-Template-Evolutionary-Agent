@@ -82,7 +82,10 @@ class LLM:
                 text = choice["message"].get("content") or ""
                 self._record(messages, body, data, text, time.time() - t0, tag)
                 if not text.strip():
-                    # 사고 토큰만 쓰고 본문이 빈 응답 (finish_reason=length 등). 다시 요청한다
+                    # 사고 토큰만 쓰고 본문이 빈 응답 (finish_reason=length 등). 다시 요청한다.
+                    # 2026-11-29: 같은 시드로는 같은 사고 루프가 되풀이되므로(Qwen) 재시도 때 시드를 바꾼다
+                    if seed is not None:
+                        body["seed"] = seed + 1000 * (attempt + 1)
                     raise LLMError(f"빈 응답 (finish_reason={choice.get('finish_reason')})")
                 return text
             except (requests.RequestException, LLMError) as e:

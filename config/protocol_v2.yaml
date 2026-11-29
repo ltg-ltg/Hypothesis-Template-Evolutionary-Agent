@@ -18,6 +18,9 @@ methods:
   V2BS_d: {runner: method_v2, args: {model: deepseek/deepseek-v4.1-flash, variant: B, smooth: true}}
   # v2 셋째 단계 (2026-11-29 추가, docs/v2_stage2.md 뒤): 기반 V2B_d + P2 보강 (공통 채우기 국소 변이). 시드 10~19, V2B_d와 짝지은 비교
   V2BL_d: {runner: method_v2, args: {model: deepseek/deepseek-v4.1-flash, variant: B, local-common: true}}
+  # Qwen 재현 (2026-11-29 추가, docs/protocol_v2.md 6절): 가설 단계 효과(H−B)의 부호가 DeepSeek(−1.0)과 같은지. 시드 10~14
+  V2B_q: {runner: method_v2, args: {model: qwen/qwen3.6-35b-a3b, variant: B}}
+  V2H_q: {runner: method_v2, args: {model: qwen/qwen3.6-35b-a3b, variant: H}}
 
 control:                    # 통과 기준의 대조군 (방식 실행과 별개, 구간 갱신 때만 다시 만든다)
   runs: control_v2_s*       # artifacts/control/ 아래 파일 패턴
