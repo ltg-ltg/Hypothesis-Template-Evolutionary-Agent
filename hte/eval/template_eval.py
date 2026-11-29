@@ -27,7 +27,7 @@ def check_fill_space(t: Template, min_combinations: int) -> None:
 def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cfg: dict,
                       rng: np.random.Generator, trials: TrialLog | None = None, max_fills: int | None = None,
                       sign: int = 1, details: bool = False, staged: tuple[int, int, float] | None = None,
-                      **log_extra) -> dict:
+                      fills: list[dict] | None = None, **log_extra) -> dict:
     """템플릿 하나를 K번 채워 평가한다. 채우기마다 시행 로그에 남긴다.
 
     max_fills: 남은 평가 예산. K보다 작으면 그만큼만 채운다 (예산 초과 방지).
@@ -36,12 +36,25 @@ def evaluate_template(t: Template, g: Grammar, ev: Evaluator, data: EvalData, cf
     sign: 신호에 곱할 부호. 가설 방식(C 이후)은 템플릿이 "특성의 크기"를 재고, 가설의 기대 방향을 여기서 적용한다.
     staged: (k0, k_max, 승격 기준). 단계별 K (H1 이후). 먼저 k0번 채우고, 그 중앙값이 승격 기준 이상이면
         k_max번까지 더 채운다. 점수는 모든 채우기의 중앙값. 채우기 순서는 k_max개를 한 번에 뽑아 정한다.
+    fills: 정해 둔 채우기 (v2 국소 변이의 공통 채우기). 유효한 것을 앞에서부터 쓰고, 모자라면 무작위로 더 뽑는다.
     """
     if sign not in (1, -1):
         raise ValueError("sign은 1 또는 -1")
     k_full = cfg["k"] if staged is None else staged[1]
     k = k_full if max_fills is None else max(0, min(k_full, max_fills))
-    fills = g.sample_fills(t, k, rng) if k > 0 else []
+    if fills is None:
+        fills = g.sample_fills(t, k, rng) if k > 0 else []
+    else:
+        given, keys = [], set()
+        for a in fills:
+            key = tuple(sorted(a.items()))
+            if key not in keys and g.valid_fill(t, a):
+                keys.add(key)
+                given.append(dict(a))
+        given = given[:k]
+        if len(given) < k:
+            given += [a for a in g.sample_fills(t, k, rng) if tuple(sorted(a.items())) not in keys][:k - len(given)]
+        fills = given
     ref = g.reference_fill(t)
     items = [(a, "reference" if a == ref else "random", (lambda a=a: g.fill(t, a))) for a in fills]
     log_base = {"template": t.text, "slots": {k: s.spec for k, s in t.slots.items()},

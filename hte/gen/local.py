@@ -89,6 +89,39 @@ class LocalMutator:
         return None
 
 
+def map_fills(parent_fills: list[dict], child: Template) -> list[dict]:
+    """부모의 채우기를 자식 템플릿으로 옮긴다 (P2 보강, 공통 채우기). 자식 슬롯에서 허용되는 값은 그대로,
+    허용되지 않는 윈도우 값은 부모·자식 허용 목록의 중앙값 비율만큼 옮긴 뒤 로그 거리로 가장 가까운 허용 값으로 바꾼다.
+    부모 슬롯이 없는 자식 슬롯은 기준값(허용 목록 중앙 원소)."""
+    out = []
+    for a in parent_fills:
+        b = {}
+        for name, s in child.slots.items():
+            v = a.get(name)
+            if v in s.allowed:
+                b[name] = s.allowed[list(s.allowed).index(v)]
+            elif s.kind == "window" and isinstance(v, (int, float)) and v > 0:
+                b[name] = min(s.allowed, key=lambda w: abs(np.log(w) - np.log(v)))
+            else:
+                b[name] = s.allowed[(len(s.allowed) - 1) // 2]
+        out.append(b)
+    return out
+
+
+def map_fills_scaled(parent: Template, parent_fills: list[dict], child: Template) -> list[dict]:
+    """윈도우 슬롯이 옮겨진 경우 (window:*): 부모 값에 중앙값 비율을 곱한 뒤 가장 가까운 자식 허용 값."""
+    scaled = []
+    for a in parent_fills:
+        b = dict(a)
+        for name, s in child.slots.items():
+            ps = parent.slots.get(name)
+            if s.kind == "window" and ps is not None and tuple(ps.allowed) != tuple(s.allowed) and name in a:
+                ratio = float(np.median(s.allowed)) / float(np.median(ps.allowed))
+                b[name] = a[name] * ratio
+        scaled.append(b)
+    return map_fills(scaled, child)
+
+
 class Smoother:
     """비용 고려 평활화 변이 (프로토콜 v2, P3). LLM 없이 템플릿 전체를 ts_decay(·, w)로 감싼다.
 

@@ -9,6 +9,9 @@ init_rounds: 3                # P4: 초기화는 카테고리를 강제로 돌�
 category_forcing: false       # P4: E의 카테고리 비중 상한 주입을 쓰지 않는다
 local:                        # P2 국소 변이 (hte/gen/local.py): 코드가 한 군데만 바꾼다. LLM 호출 없음
   min_lineage_fitness: 1.0    # 계통 최고 적합도가 이 이상인 계통에서만 국소 변이를 고를 수 있다
+local_common:                 # P2 보강 (--local-common, v2 셋째 단계). 2026-11-29 실행 전 고정. 근거 docs/v2_stage2.md 다음 절
+  # 국소 변이 자식을 부모와 같은 채우기(윈도우 이동은 가장 가까운 허용 값으로 옮김)로 평가해 채우기 잡음을 없앤다
+  min_lineage_fitness: 0.5    # 사용 조건 완화 (1.0 → 0.5). 첫·둘째 단계 V2B 개체의 26%가 0.5 이상, 15%가 1.0 이상
 smooth:                       # P3 평활화 팔 (hte/gen/local.py Smoother, --smooth일 때만). 2026-11-29 v2 둘째 단계 전에 고정
   min_ir_gross: 0.3           # 대상: 비용 전 학습 IR ≥ 0.3 (진단의 high_turnover 기준과 같은 값)
   min_cost_gap: 0.3           # 그리고 비용 전 − 비용 후 학습 IR ≥ 0.3

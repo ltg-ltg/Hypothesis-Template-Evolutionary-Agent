@@ -41,7 +41,7 @@ from ..gen.diversity import DiversityManager
 from ..gen.evolve import LLMEvolverD, _forbidden_text
 from ..gen.hypothesis import Hypothesis, LLMHypothesisGeneratorC, hypothesis_record
 from ..gen.llm_template import LLMTemplateGeneratorB, _template_key
-from ..gen.local import LocalMutator, Smoother
+from ..gen.local import LocalMutator, Smoother, map_fills, map_fills_scaled
 from ..gen.prompts import slots_to_text
 from ..llm.client import LLM
 
@@ -68,6 +68,8 @@ def main() -> None:
     ap.add_argument("--model", default=None)
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--smooth", action="store_true", help="P3 평활화 팔을 켠다 (v2 둘째 단계)")
+    ap.add_argument("--local-common", action="store_true",
+                    help="P2 보강: 국소 변이 자식을 부모와 같은 채우기로 평가, 사용 조건 완화 (v2 셋째 단계)")
     ap.add_argument("--init-rounds", type=int, default=None, help="스모크 테스트용 (기본은 v2.yaml)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -88,7 +90,9 @@ def main() -> None:
     tau, _, _ = control_threshold(protocol["control"]["runs"], args.budget, protocol["control"]["quantile_cap"])
     diag = Diagnoser(tau, protocol["selection"]["min_t"])
     memory = ReflectionMemory(diag.recent)
-    mname = f"V2{V}" + ("S" if args.smooth else "")
+    mname = f"V2{V}" + ("S" if args.smooth else "") + ("L" if args.local_common else "")
+    local_min = vcfg["local_common" if args.local_common else "local"]["min_lineage_fitness"]
+    fixed_fills: dict[int, list[dict]] = {}          # P2 보강: id(자식 템플릿) → 부모에서 옮긴 채우기
     trials = TrialLog(run_id, mname)
     bcfg = vcfg["bandit"] if args.smooth else {**vcfg["bandit"], "priors": {c: {a: v for a, v in pr.items() if a != "smooth"}
                                                                      for c, pr in vcfg["bandit"]["priors"].items()}}
@@ -153,6 +157,9 @@ def main() -> None:
         return float(r.get("t_median", np.nan)), float(lib.evaluate(sig)["t"])
 
     def run_eval(h, t, round_, **extra):
+        if id(t) in fixed_fills:
+            extra["fills"] = fixed_fills[id(t)]
+            extra["common_fills"] = True
         return evaluate_template(t, g, ev, data, cfg, rng, trials, max_fills=args.budget - trials.n, sign=h.sign,
                                  details=True, round=round_, model=llm.model, hypothesis=hypothesis_record(h), **extra)
 
@@ -246,6 +253,10 @@ def main() -> None:
             return None
         desc, v = res
         seen.add(key_of(h, v))
+        if args.local_common and mut is local:
+            pf = [f["fill"] for f in p.get("fills") or [] if isinstance(f.get("fill"), dict)]
+            fixed_fills[id(v)] = (map_fills_scaled(p["template"], pf, v) if desc.startswith("window:")
+                                  else map_fills(pf, v))
         return (h, v, p.get("fidelity"), "smooth" if mut is smoother else "local", [p["id"]], desc)
 
     def smooth_parent(L):
@@ -275,7 +286,7 @@ def main() -> None:
                 ctx = lineage_context(lineage_best, L, bandit.window)
                 multi = len({p["lineage"] for p in dm.active}) >= 2
                 allowed = ["mutate", "inject"] + (["crossover"] if multi else [])
-                if max(lineage_best.get(L, [-np.inf])[-1:] or [-np.inf]) >= vcfg["local"]["min_lineage_fitness"]:
+                if max(lineage_best.get(L, [-np.inf])[-1:] or [-np.inf]) >= local_min:
                     allowed.append("local")
                 sp = smooth_parent(L) if smoother is not None else None
                 if sp is not None:
@@ -362,7 +373,7 @@ def main() -> None:
     hyp_file.close()
     div_file.close()
 
-    summary = {"run_id": run_id, "method": mname, "variant": V, "smooth_arm": bool(args.smooth), "v2_config_version": vcfg["version"],
+    summary = {"run_id": run_id, "method": mname, "variant": V, "smooth_arm": bool(args.smooth), "local_common": bool(args.local_common), "v2_config_version": vcfg["version"],
                "model": llm.model, "seed": args.seed, "budget": args.budget, "trials": trials.n, "individuals": len(pool),
                "rounds": round_, "threshold": tau, "gate_t": gate,
                "fitness_pass": sum(1 for p in pool if fit(p) >= gate),

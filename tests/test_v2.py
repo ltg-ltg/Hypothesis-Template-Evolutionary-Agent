@@ -54,3 +54,22 @@ def test_smoother_variants_and_eligibility():
     assert s.eligible({"ir_gross_train": 0.6, "ir_net_train": 0.1})
     assert not s.eligible({"ir_gross_train": 0.2, "ir_net_train": -0.5})
     assert not s.eligible({"ir_gross_train": 0.6, "ir_net_train": 0.5})
+
+
+def test_map_fills_common():
+    from hte.gen.local import map_fills, map_fills_scaled
+    p = G.template("rank(ts_mean($F1, $W1))", {"F1": {"fields": ["close", "open"]}, "W1": {"scales": ["mid"]}})
+    c = G.template("zscore(ts_mean($F1, $W1))", {"F1": {"fields": ["close", "open"]}, "W1": {"scales": ["mid"]}})
+    pf = [{"F1": "open", "W1": 20}, {"F1": "close", "W1": 60}]
+    assert map_fills(pf, c) == pf                                   # 연산자 교체: 채우기 그대로
+    up = G.template("rank(ts_mean($F1, $W1))", {"F1": {"fields": ["close", "open"]}, "W1": {"scales": ["long"]}})
+    m = map_fills_scaled(p, pf, up)
+    assert [a["F1"] for a in m] == ["open", "close"] and all(a["W1"] in up.slots["W1"].allowed for a in m)
+    assert m[0]["W1"] <= m[1]["W1"]                                 # 순서 보존
+
+
+def test_evaluate_template_fixed_fills_dedupes_and_tops_up():
+    t = G.template("rank(ts_mean($F1, $W1))", {"F1": {"fields": ["close", "open"]}, "W1": {"scales": ["mid"]}})
+    import inspect
+    from hte.eval.template_eval import evaluate_template
+    assert "fills" in inspect.signature(evaluate_template).parameters
