@@ -6,6 +6,8 @@ seeds: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
 methods:
   # 기준 = V2B_d (시드 10~19, 다시 돌리지 않음). v3 판은 초기화 LLM 응답을 V2B_d 같은 시드 기록에서 받는다 (공통 초기화)
   V3BC_d: {runner: method_v2, args: {model: deepseek/deepseek-v4.1-flash, variant: B, shared-init: true, corr-penalty: true}}
+  # 2026-11-30 추가 (둘째 단계): 첫 단계 V3BC_d 미채택(풀 t 차이 t 0.48) → V2B_d 위에 풀 시너지만 얹는다
+  V3BP_d: {runner: method_v2, args: {model: deepseek/deepseek-v4.1-flash, variant: B, shared-init: true, pool-synergy: true}}
 
 control:                    # 통과 기준의 대조군 (방식 실행과 별개, 구간 갱신 때만 다시 만든다)
   runs: control_v2_s*       # artifacts/control/ 아래 파일 패턴
