@@ -13,6 +13,8 @@ methods:
   # v1 방식들은 다시 돌리지 않고 v2 규칙으로 다시 채점만 한다 (artifacts/selections_v2/, 시드 0~4)
   V2B_d: {runner: method_v2, args: {model: deepseek/deepseek-v4.1-flash, variant: B}}
   V2H_d: {runner: method_v2, args: {model: deepseek/deepseek-v4.1-flash, variant: H}}
+  # v2 둘째 단계 (2026-11-29 추가, 첫 단계 결과 docs/v2_stage1.md 뒤): 기반 V2B_d + P3 평활화 팔. V2B_d와 짝지은 비교
+  V2BS_d: {runner: method_v2, args: {model: deepseek/deepseek-v4.1-flash, variant: B, smooth: true}}
 
 control:                    # 통과 기준의 대조군 (방식 실행과 별개, 구간 갱신 때만 다시 만든다)
   runs: control_v2_s*       # artifacts/control/ 아래 파일 패턴

@@ -38,3 +38,19 @@ def test_bandit_actions_from_config():
     b = TaskBandit(np.random.default_rng(0), cfg)
     assert set(b.ab["improving"]) == {"mutate", "local"}
     assert b.choose("improving", ("mutate",)) == "mutate"
+
+
+def test_smoother_variants_and_eligibility():
+    from hte.gen.local import Smoother
+    s = Smoother(G, 1, {"windows": [5, 10, 20], "min_ir_gross": 0.3, "min_cost_gap": 0.3})
+    t = G.template("rank(div($F1, $F2))", {"F1": {"fields": ["operating_income_ttm"]}, "F2": {"fields": ["market_cap", "equity"]}})
+    texts = {d: v.text for d, v in s.variants(t)}
+    assert texts["smooth:wrap10"] == "ts_decay(rank(div($F1, $F2)), 10)"
+    assert texts["smooth:replace_rank5"] == "ts_decay(div($F1, $F2), 5)"
+    desc, v = s.mutate(t, np.random.default_rng(0), lambda v: True)
+    assert desc.startswith("smooth:wrap")                       # 감싸기 우선
+    t2 = G.template("ts_decay(rank($F1), 10)", {"F1": {"fields": ["close", "open"]}})
+    assert [d for d, _ in s.variants(t2)] == ["smooth:widen10->20"]
+    assert s.eligible({"ir_gross_train": 0.6, "ir_net_train": 0.1})
+    assert not s.eligible({"ir_gross_train": 0.2, "ir_net_train": -0.5})
+    assert not s.eligible({"ir_gross_train": 0.6, "ir_net_train": 0.5})

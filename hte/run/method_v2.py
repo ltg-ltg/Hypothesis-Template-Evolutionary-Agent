@@ -41,7 +41,7 @@ from ..gen.diversity import DiversityManager
 from ..gen.evolve import LLMEvolverD, _forbidden_text
 from ..gen.hypothesis import Hypothesis, LLMHypothesisGeneratorC, hypothesis_record
 from ..gen.llm_template import LLMTemplateGeneratorB, _template_key
-from ..gen.local import LocalMutator
+from ..gen.local import LocalMutator, Smoother
 from ..gen.prompts import slots_to_text
 from ..llm.client import LLM
 
@@ -67,6 +67,7 @@ def main() -> None:
     ap.add_argument("--role", default="primary")
     ap.add_argument("--model", default=None)
     ap.add_argument("--run-id", default=None)
+    ap.add_argument("--smooth", action="store_true", help="P3 평활화 팔을 켠다 (v2 둘째 단계)")
     ap.add_argument("--init-rounds", type=int, default=None, help="스모크 테스트용 (기본은 v2.yaml)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -87,12 +88,17 @@ def main() -> None:
     tau, _, _ = control_threshold(protocol["control"]["runs"], args.budget, protocol["control"]["quantile_cap"])
     diag = Diagnoser(tau, protocol["selection"]["min_t"])
     memory = ReflectionMemory(diag.recent)
-    trials = TrialLog(run_id, f"V2{V}")
-    bandit = TaskBandit(np.random.default_rng(args.seed + 7919), vcfg["bandit"])
+    mname = f"V2{V}" + ("S" if args.smooth else "")
+    trials = TrialLog(run_id, mname)
+    bcfg = vcfg["bandit"] if args.smooth else {**vcfg["bandit"], "priors": {c: {a: v for a, v in pr.items() if a != "smooth"}
+                                                                     for c, pr in vcfg["bandit"]["priors"].items()}}
+    bandit = TaskBandit(np.random.default_rng(args.seed + 7919), bcfg)
     rng = np.random.default_rng(args.seed)
     rng_local = np.random.default_rng(args.seed + 3571)
     dm = DiversityManager(g, rng)
     local = LocalMutator(g, min_comb)
+    smoother = Smoother(g, min_comb, vcfg["smooth"]) if args.smooth else None
+    rng_smooth = np.random.default_rng(args.seed + 6007)
     init_rounds = vcfg["init_rounds"] if args.init_rounds is None else args.init_rounds
 
     cgen = LLMHypothesisGeneratorC(g, llm, templates_per_hypothesis=args.templates_per_hyp,
@@ -221,7 +227,8 @@ def main() -> None:
                 "두 템플릿에서 성과가 좋은 부분을 결합한 템플릿 1개를 만들어라.")
         return b_child(user, [p1, p2], "crossover", round_, seed)
 
-    def local_child(p, forb):
+    def local_child(p, forb, mut=None, r=None):
+        mut, r = mut or local, r or rng_local
         h = p["hypothesis"]
 
         def accept(v):
@@ -234,12 +241,17 @@ def main() -> None:
             except ExprError:
                 return False
             return True
-        res = local.mutate(p["template"], rng_local, accept)
+        res = mut.mutate(p["template"], r, accept)
         if res is None:
             return None
         desc, v = res
         seen.add(key_of(h, v))
-        return (h, v, p.get("fidelity"), "local", [p["id"]], desc)
+        return (h, v, p.get("fidelity"), "smooth" if mut is smoother else "local", [p["id"]], desc)
+
+    def smooth_parent(L):
+        """P3: 계통 L의 활성 개체 중 평활화 대상 (비용 전 효과가 있고 비용 손실이 큰 개체)에서 비용 전 학습 IR 최고."""
+        cands = [p for p in dm.active if p["lineage"] == L and smoother.eligible(p)]
+        return max(cands, key=lambda p: p["ir_gross_train"]) if cands else None
 
     # ------------------------------------------------------------ 루프
     t_start, round_, best_hist = time.time(), 0, []
@@ -265,10 +277,19 @@ def main() -> None:
                 allowed = ["mutate", "inject"] + (["crossover"] if multi else [])
                 if max(lineage_best.get(L, [-np.inf])[-1:] or [-np.inf]) >= vcfg["local"]["min_lineage_fitness"]:
                     allowed.append("local")
+                sp = smooth_parent(L) if smoother is not None else None
+                if sp is not None:
+                    allowed.append("smooth")
                 a = bandit.choose(ctx, tuple(allowed))
                 stats[f"choose:{a}"] += 1
                 s_i = seed + 17 * i
-                if a == "local":
+                if a == "smooth":
+                    c = local_child(sp, forb, smoother, rng_smooth)
+                    if c is None:
+                        bandit.update(ctx, a, False)
+                        continue
+                    children.append((c[:5], ctx, a, fit(sp), c[5]))
+                elif a == "local":
                     p = dm.pick_parent(args.tournament, lineage=L)
                     c = local_child(p, forb)
                     if c is None:
@@ -341,13 +362,14 @@ def main() -> None:
     hyp_file.close()
     div_file.close()
 
-    summary = {"run_id": run_id, "method": f"V2{V}", "variant": V, "v2_config_version": vcfg["version"],
+    summary = {"run_id": run_id, "method": mname, "variant": V, "smooth_arm": bool(args.smooth), "v2_config_version": vcfg["version"],
                "model": llm.model, "seed": args.seed, "budget": args.budget, "trials": trials.n, "individuals": len(pool),
                "rounds": round_, "threshold": tau, "gate_t": gate,
                "fitness_pass": sum(1 for p in pool if fit(p) >= gate),
                "t_raw_pass": sum(1 for p in pool if p["t_raw"] >= gate),
                "known_factor": sum(1 for p in pool if p["failure"] == "known_factor"),
                "flipped": stats["flipped"], "local": local.stats,
+               "smooth": smoother.stats if smoother else None,
                "choices": {k[7:]: v for k, v in stats.items() if k.startswith("choose:")},
                "ops": dict(Counter(p["op"] for p in pool)), "failures": dict(Counter(p["failure"] for p in pool)),
                "bandit": {"posterior": bandit.posterior_means(),

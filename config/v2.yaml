@@ -9,8 +9,13 @@ init_rounds: 3                # P4: 초기화는 카테고리를 강제로 돌�
 category_forcing: false       # P4: E의 카테고리 비중 상한 주입을 쓰지 않는다
 local:                        # P2 국소 변이 (hte/gen/local.py): 코드가 한 군데만 바꾼다. LLM 호출 없음
   min_lineage_fitness: 1.0    # 계통 최고 적합도가 이 이상인 계통에서만 국소 변이를 고를 수 있다
+smooth:                       # P3 평활화 팔 (hte/gen/local.py Smoother, --smooth일 때만). 2026-11-29 v2 둘째 단계 전에 고정
+  min_ir_gross: 0.3           # 대상: 비용 전 학습 IR ≥ 0.3 (진단의 high_turnover 기준과 같은 값)
+  min_cost_gap: 0.3           # 그리고 비용 전 − 비용 후 학습 IR ≥ 0.3
+  windows: [5, 10, 20]        # ts_decay(템플릿, w). 주간 리밸런싱(5거래일)의 1·2·4배
+  fallback_windows: [60]      # 재무 필드만 든 수식 (문법 윈도우 하한 60). windows로 변형이 없을 때만
 bandit:                       # G1 작업 선택 밴딧 + 국소 변이 팔. 보상 = 자식 적합도 > 기준 (변이·국소: 부모, 교차: 높은 부모, 새 제안: 활성 중앙값)
   improve_window: 3
   priors:
-    improving: {mutate: [2, 1], crossover: [1, 1], inject: [1, 2], local: [2, 1]}
-    stagnant:  {mutate: [1, 2], crossover: [2, 1], inject: [2, 1], local: [1, 1]}
+    improving: {mutate: [2, 1], crossover: [1, 1], inject: [1, 2], local: [2, 1], smooth: [2, 1]}
+    stagnant:  {mutate: [1, 2], crossover: [2, 1], inject: [2, 1], local: [1, 1], smooth: [2, 1]}
