@@ -1,0 +1,28 @@
+후보 361 방식 13
+A1 t ≈ 2.85·IR_comb + -0.05 (iid 기대 기울기 2.83); t/t_iid 중앙값 0.95
+   t=1.65에 해당하는 IR_comb ≈ 0.597
+A2 채택 신호 점수 − 후보 점수: 중앙값 +0.049, 평균 +0.090, 양수 비율 0.62
+   채택 채우기 수 분포: {1: 48, 2: 36, 3: 108, 4: 69, 5: 85, 6: 7, 7: 4, 8: 4}
+A3 pass_t=False: n=118, IR_train 중앙값 0.34, IR_valid 0.69, train<valid 비율 0.84
+A3 pass_t=True: n=104, IR_train 중앙값 1.09, IR_valid 0.79, train<valid 비율 0.40
+   t 실패(점수≥0.2) 중 IR_train이 결정(< IR_valid): 0.84 | IR_train 분위: [0.26, 0.34, 0.46]
+A4 AUC(pass_t | score) = 0.869
+A4 AUC(pass_t | score_adopted) = 0.963
+A4 AUC(pass_t | ir_net_train) = 0.994
+A4 AUC(pass_t | ir_net_valid) = 0.691
+A4 AUC(pass_t | ir_comb) = 0.999
+         n  pass_t  ir_tr  ir_va
+method                          
+A       46    0.72   1.22   0.72
+B_d     25    0.32   0.39   0.73
+B_q      8    0.38   0.64   0.42
+C_d     21    0.00   0.23   0.51
+D_d     17    0.29   0.39   0.70
+E_d     35    0.17   0.30   0.72
+G1_d    34    0.32   0.48   0.66
+G2_d    35    0.29   0.32   0.80
+G3_d    21    0.14   0.31   0.69
+H1_d    47    0.30   0.28   0.76
+H2_d    41    0.41   0.37   0.69
+H3_d    29    0.07   0.32   0.75
+R        2    0.50   0.44   1.02
