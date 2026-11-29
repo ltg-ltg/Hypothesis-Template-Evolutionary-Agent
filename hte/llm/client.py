@@ -47,6 +47,18 @@ class LLM:
         return cls(model, cfg["base_url"], key, cfg["defaults"], run_id,
                    provider=(cfg.get("providers") or {}).get(model))
 
+    replay_on: bool = False
+    _replay: list = []
+    replay_stats: dict = {}
+
+    def load_replay(self, path) -> int:
+        """v3 공통 초기화: 기준 실행의 호출 기록(artifacts/llm_calls/*.jsonl)에서 빈 응답을 뺀 응답들을 순서대로 쌓는다.
+        replay_on일 때 chat()이 같은 태그의 다음 응답을 돌려준다 (프롬프트는 보지 않는다). 태그가 다르면 그 뒤로는 끈다."""
+        self._replay = [r for r in (json.loads(l) for l in open(path, encoding="utf-8"))
+                        if (r.get("response") or "").strip() and "replay_of" not in r]
+        self.replay_stats = {"loaded": len(self._replay), "used": 0, "mismatch": 0}
+        return len(self._replay)
+
     def chat(self, messages: list[dict], *, json_schema: dict | None = None, schema_name: str = "output",
              temperature: float | None = None, max_tokens: int | None = None, seed: int | None = None,
              tag: str = "") -> str:
@@ -65,6 +77,21 @@ class LLM:
                                        "json_schema": {"name": schema_name, "strict": True, "schema": json_schema}}
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json",
                    "X-Title": "hypothesis-template-agent"}
+        if self.replay_on and self._replay:            # v3 공통 초기화: 기준 실행의 응답을 순서대로 되돌려 준다
+            rec = self._replay[0]
+            if rec["tag"] == tag:
+                self._replay.pop(0)
+                self.replay_stats["used"] += 1
+                if self.log_path:
+                    self.log_path.parent.mkdir(parents=True, exist_ok=True)
+                    with self.log_path.open("a", encoding="utf-8") as fh:
+                        fh.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "run_id": self.run_id,
+                                             "tag": tag, "model": self.model, "replay_of": rec.get("run_id"),
+                                             "seed": body.get("seed"), "messages": messages,
+                                             "response": rec["response"]}, ensure_ascii=False) + "\n")
+                return rec["response"]
+            self.replay_stats["mismatch"] += 1          # 호출 순서가 갈라졌다: 이후로는 되돌려 주지 않는다
+            self._replay = []
         last_err = None
         for attempt in range(d["retries"] + 1):
             t0 = time.time()

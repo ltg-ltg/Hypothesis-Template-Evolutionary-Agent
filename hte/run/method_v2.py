@@ -26,7 +26,7 @@ import pandas as pd
 
 from ..config import ROOT, load_yaml
 from ..data.panels import Panels
-from ..eval.metrics import EvalData
+from ..eval.metrics import EvalData, nw_t
 from ..eval.novelty import FactorLibrary
 from ..eval.selection import adopted_signal, control_threshold
 from ..eval.template_eval import evaluate_template
@@ -47,7 +47,7 @@ from ..llm.client import LLM, LLMError
 
 log = logging.getLogger("hte.method_v2")
 RUNS_DIR = ROOT / "artifacts" / "runs"
-DROP = ("template", "hypothesis", "reb_ranks", "similar")
+DROP = ("template", "hypothesis", "reb_ranks", "similar", "pool_rk")
 FIT_DESC = ("적합도가 높을수록 좋다. 적합도 = min(t, 알려진 팩터 제거 후 t). t는 학습+검증 8년 주간 순초과수익(비용 차감)의 "
             "Newey-West t, 제거 후 t는 소형주·비유동성·이익수익률·장부가/시총·저변동성·모멘텀·단기 반전을 날짜별로 회귀해 뺀 "
             "잔차 신호의 t(비용 전). 둘 다 1.65 이상이면 통과. 템플릿을 여러 번 채운 값.")
@@ -70,12 +70,16 @@ def main() -> None:
     ap.add_argument("--smooth", action="store_true", help="P3 평활화 팔을 켠다 (v2 둘째 단계)")
     ap.add_argument("--local-common", action="store_true",
                     help="P2 보강: 국소 변이 자식을 부모와 같은 채우기로 평가, 사용 조건 완화 (v2 셋째 단계)")
+    ap.add_argument("--shared-init", action="store_true", help="v3: 초기화 LLM 응답을 기준 실행 기록에서 받는다")
+    ap.add_argument("--corr-penalty", action="store_true", help="v3 첫 단계: 다른 계통과의 상관 감점")
+    ap.add_argument("--pool-synergy", action="store_true", help="v3 둘째 단계: 풀 t 한계 기여 가점")
     ap.add_argument("--init-rounds", type=int, default=None, help="스모크 테스트용 (기본은 v2.yaml)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
     V = args.variant
     cfg, protocol, vcfg = load_yaml("eval.yaml"), load_yaml("protocol_v2.yaml"), load_yaml("v2.yaml")
+    v3cfg = load_yaml("v3.yaml")
     gate = float(vcfg["fitness"]["gate_t"])
     run_id = args.run_id or f"V2{V}_s{args.seed}_{time.strftime('%Y%m%d_%H%M')}"
     out_dir = RUNS_DIR / run_id
@@ -86,11 +90,16 @@ def main() -> None:
     ops = Ops(g.numeric["min_periods_ratio"], g.numeric["min_cs_count"])
     lib = FactorLibrary(g, ev, data, load_yaml(protocol["selection"]["novelty"]))
     llm = LLM.from_config(args.role, model=args.model, run_id=run_id)
+    if args.shared_init:
+        base = ROOT / "artifacts" / "llm_calls" / (v3cfg["shared_init"]["base_run"].format(seed=args.seed) + ".jsonl")
+        log.info("공통 초기화: %s에서 응답 %d개", base.name, llm.load_replay(base))
     min_comb = cfg["min_fill_combinations"]
     tau, _, _ = control_threshold(protocol["control"]["runs"], args.budget, protocol["control"]["quantile_cap"])
     diag = Diagnoser(tau, protocol["selection"]["min_t"])
     memory = ReflectionMemory(diag.recent)
-    mname = f"V2{V}" + ("S" if args.smooth else "") + ("L" if args.local_common else "")
+    v3 = args.shared_init or args.corr_penalty or args.pool_synergy
+    mname = (f"V3{V}" + ("C" if args.corr_penalty else "") + ("P" if args.pool_synergy else "") if v3 else
+             f"V2{V}" + ("S" if args.smooth else "") + ("L" if args.local_common else ""))
     local_min = vcfg["local_common" if args.local_common else "local"]["min_lineage_fitness"]
     fixed_fills: dict[int, list[dict]] = {}          # P2 보강: id(자식 템플릿) → 부모에서 옮긴 채우기
     trials = TrialLog(run_id, mname)
@@ -150,11 +159,23 @@ def main() -> None:
                 except ExprError:
                     pass
         if not exprs:
-            return np.nan, np.nan
+            return np.nan, np.nan, None
         sig = adopted_signal(exprs, g, ev, ops)
         if h.sign == -1:
             sig = -sig
-        return float(r.get("t_median", np.nan)), float(lib.evaluate(sig)["t"])
+        return float(r.get("t_median", np.nan)), float(lib.evaluate(sig)["t"]), sig
+
+    def pool_t(arrs) -> float:
+        """v3 풀 시너지: 리밸런싱일 순위 배열들의 평균 신호 → 학습+검증 순초과수익 NW t."""
+        full = np.full(data.shape, np.nan, dtype=np.float32)
+        with np.errstate(invalid="ignore"):
+            full[lib.rows] = np.nanmean(np.stack(arrs), axis=0) if len(arrs) > 1 else arrs[0]
+        ser = []
+        for seg in ("train", "valid"):
+            _, s_ = data.metrics(full, seg, return_series=True)
+            if s_ is not None:
+                ser.append(s_["excess_net"].to_numpy())
+        return nw_t(np.concatenate(ser), data.cfg["nw_lags"]) if ser else np.nan
 
     def run_eval(h, t, round_, **extra):
         if id(t) in fixed_fills:
@@ -181,17 +202,41 @@ def main() -> None:
             if r2.get("n_fills"):
                 r, flipped = r2, True
                 stats["flipped"] += 1
-        t_raw, t_res = fitness(h, t, r)
+        t_raw, t_res, sig = fitness(h, t, r)
         f = min(t_raw, t_res) if np.isfinite(t_raw) and np.isfinite(t_res) else np.nan
-        ind = {**r, "score_v1": r["score"], "score": f, "t_raw": t_raw, "t_resid": t_res, "flipped": flipped,
+        lineage = pool[parents[0]]["lineage"] if parents else len(pool)
+        base_f, adj, adj_text = f, 0.0, ""
+        rk = lib.ops.rank(sig.astype(np.float64))[lib.rows].astype(np.float32) if (args.pool_synergy and sig is not None) else None
+        if args.corr_penalty and np.isfinite(f):
+            others = [p for p in dm.active if p["lineage"] != lineage and p.get("fit_base", -np.inf) >= f]   # 나보다 나쁜 개체와 닮은 것은 벌하지 않는다
+            rho, _ = most_similar(r["reb_ranks"], others)
+            c = v3cfg["corr_penalty"]
+            adj = -c["coef"] * max(0.0, rho - c["floor"])
+            adj_text = f"; 더 나은 다른 계통 개체와의 최대 상관 {rho:.2f} → 감점 {adj:+.2f}"
+            stats["corr_penalized"] += adj < 0
+        if args.pool_synergy and np.isfinite(f) and rk is not None:
+            c = v3cfg["pool_synergy"]
+            P = sorted([p for p in dm.active if p.get("fit_base", -np.inf) >= gate and p.get("pool_rk") is not None],
+                       key=lambda p: -p["fit_base"])[:c["top_k"]]
+            if P:
+                t0_ = pool_t([p["pool_rk"] for p in P])
+                t1_ = pool_t([p["pool_rk"] for p in P] + [rk])
+                delta = float(np.clip(t1_ - t0_, -c["cap"], c["cap"])) if np.isfinite(t0_) and np.isfinite(t1_) else 0.0
+                adj = c["coef"] * delta
+                adj_text = f"; 풀(통과 개체 {len(P)}개) t {t0_:+.2f} → 이 후보를 넣으면 {t1_:+.2f}, 가점 {adj:+.2f}"
+                stats["synergy_scored"] += 1
+        if np.isfinite(f):
+            f = f + adj
+        ind = {**r, "score_v1": r["score"], "score": f, "fit_base": base_f, "fit_adj": adj, "pool_rk": rk,
+               "t_raw": t_raw, "t_resid": t_res, "flipped": flipped,
                "id": len(pool), "round": round_, "op": op, "parents": parents, "hypothesis": h, "template": t,
                "slots_text": slots_to_text({k: s.spec for k, s in t.slots.items()}), "fidelity": fidelity,
                "rationale": rationale}
-        ind["fitness_text"] = (f"적합도 {f:+.2f} = min(t {t_raw:+.2f}, 알려진 팩터 제거 후 t {t_res:+.2f}); "
+        ind["fitness_text"] = (f"적합도 {f:+.2f} = min(t {t_raw:+.2f}, 알려진 팩터 제거 후 t {t_res:+.2f}){adj_text}; "
                                f"v1 점수(min(IR 학습, IR 검증)) {r['score']:+.2f}") if np.isfinite(f) else "적합도 없음"
-        ind["lineage"] = pool[parents[0]]["lineage"] if parents else ind["id"]
+        ind["lineage"] = lineage
         ind["max_corr"], ind["similar"] = most_similar(r["reb_ranks"], pool)
-        known = np.isfinite(t_raw) and np.isfinite(t_res) and t_raw >= gate and t_res < gate
+        known = np.isfinite(t_raw) and np.isfinite(t_res) and t_raw >= gate and t_res < gate   # 기본 적합도 기준
         ind["failure"] = "known_factor" if known else diag.classify(r, ind["max_corr"])
         pool.append(ind)
         memory.add(ind)
@@ -284,6 +329,7 @@ def main() -> None:
     while trials.n < args.budget:
         round_ += 1
         seed = args.seed * 1000 + round_
+        llm.replay_on = args.shared_init and round_ <= init_rounds
         if round_ <= init_rounds or not dm.active:          # 초기화: 카테고리 강제 없음 (P4)
             for c in propose_new(round_, seed, args.hyp_per_round):
                 if trials.n >= args.budget:
@@ -395,6 +441,10 @@ def main() -> None:
                "t_raw_pass": sum(1 for p in pool if p["t_raw"] >= gate),
                "known_factor": sum(1 for p in pool if p["failure"] == "known_factor"),
                "flipped": stats["flipped"], "local": local.stats, "llm_fail": stats["llm_fail"],
+               "v3": {"shared_init": bool(args.shared_init), "replay": llm.replay_stats, "corr_penalty": bool(args.corr_penalty),
+                      "pool_synergy": bool(args.pool_synergy), "corr_penalized": stats["corr_penalized"],
+                      "synergy_scored": stats["synergy_scored"],
+                      "fit_base_pass": sum(1 for p in pool if p["fit_base"] >= gate)} if v3 else None,
                "smooth": smoother.stats if smoother else None,
                "choices": {k[7:]: v for k, v in stats.items() if k.startswith("choose:")},
                "ops": dict(Counter(p["op"] for p in pool)), "failures": dict(Counter(p["failure"] for p in pool)),

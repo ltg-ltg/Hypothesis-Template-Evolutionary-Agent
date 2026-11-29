@@ -1,0 +1,29 @@
+# 비교 절차 v3 (2026-11-29): 풀 단위 목표. 설명 docs/protocol_v3.md. 선택 규칙·대조군은 v2와 같다 (새로움 관문 포함)
+version: 3
+fixed_at: "2026-11-29"
+budget: 200                 # 방식별 실행당 평가 예산 B (슬롯 채우기·상수 평가 포함 모든 백테스트)
+seeds: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+methods:
+  # 기준 = V2B_d (시드 10~19, 다시 돌리지 않음). v3 판은 초기화 LLM 응답을 V2B_d 같은 시드 기록에서 받는다 (공통 초기화)
+  V3BC_d: {runner: method_v2, args: {model: deepseek/deepseek-v4.1-flash, variant: B, shared-init: true, corr-penalty: true}}
+
+control:                    # 통과 기준의 대조군 (방식 실행과 별개, 구간 갱신 때만 다시 만든다)
+  runs: control_v2_s*       # artifacts/control/ 아래 파일 패턴
+  quantile_cap: 0.99        # 통과 분위 = min(cap, 1 − 1/N), N = 그 실행의 누적 평가 횟수
+  freeform_runs: control_ff_v1_s*   # 2026-11-29 추가 (H3): 자유 형식 후보의 대조군 (윈도우 섭동 중앙값). 분위 규칙은 같다
+
+selection:                  # 학습·검증 정보만 쓴다
+  min_t: 1.65               # 학습+검증 주간 순초과수익(비용 차감)의 Newey-West t 하한 (단측 5%)
+  min_coverage: 0.5         # 검증 구간 신호 커버리지 하한
+  max_corr: 0.7             # 이미 고른 후보와의 신호 순위 상관(절댓값) 상한
+  top_k: 5                  # 실행당 최종 후보 수 상한
+  freeform_max_selected: 2  # 2026-11-29 추가 (H3): 최종 후보 중 자유 형식 후보 상한. 자유 형식 후보가 없는 방식에는 영향 없음
+  novelty: novelty.yaml     # v2: 새로움 관문 (부호 검사 뒤, 상관 중복 제거 앞)
+  require_sign_agreement: true   # 가설이 있는 후보만: 방향을 적용한 신호의 학습·검증 IC가 모두 양수
+  # 템플릿 후보의 채택 신호 = 점수가 통과 기준 이상인 채우기들의 횡단면 순위 동일가중 평균.
+  # GP 후보는 수식 그대로.
+
+report:                     # 테스트 보고 (모든 비교 대상 방식이 준비된 뒤 한 번만)
+  primary: mean_test_ir_net        # 실행별 최종 후보 테스트 IR(비용 차감) 평균 → 시드 평균·표준편차
+  secondary: [n_selected, frac_test_positive, mean_test_ic, mean_pairwise_corr, unique_structures,
+              llm_cost_usd, wall_seconds]
