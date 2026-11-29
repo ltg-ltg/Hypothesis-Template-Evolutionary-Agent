@@ -1,0 +1,221 @@
+[v1] 선택 파일 51개, 최종 후보 62개
+  A_p1_s0              A      선택 2
+  A_p1_s1              A      선택 0
+  A_p1_s2              A      선택 0
+  B_d_p1_s0            B_d    선택 3
+  B_d_p1_s1            B_d    선택 1
+  B_d_p1_s2            B_d    선택 2
+  B_q_p1_s0            B_q    선택 0
+  B_q_p1_s1            B_q    선택 2
+  B_q_p1_s2            B_q    선택 1
+  C_d_p1_s0            C_d    선택 0
+  C_d_p1_s1            C_d    선택 0
+  C_d_p1_s2            C_d    선택 0
+  D_d_p1_s0            D_d    선택 2
+  D_d_p1_s1            D_d    선택 1
+  D_d_p1_s2            D_d    선택 2
+  E_d_p1_s0            E_d    선택 3
+  E_d_p1_s1            E_d    선택 0
+  E_d_p1_s2            E_d    선택 1
+  E_d_p1_s3            E_d    선택 0
+  E_d_p1_s4            E_d    선택 0
+  G1_d_p1_s0           G1_d   선택 3
+  G1_d_p1_s1           G1_d   선택 3
+  G1_d_p1_s2           G1_d   선택 1
+  G1_d_p1_s3           G1_d   선택 1
+  G1_d_p1_s4           G1_d   선택 1
+  G2_d_p1_s0           G2_d   선택 3
+  G2_d_p1_s1           G2_d   선택 1
+  G2_d_p1_s2           G2_d   선택 2
+  G2_d_p1_s3           G2_d   선택 1
+  G2_d_p1_s4           G2_d   선택 0
+  G3_d_p1_s0           G3_d   선택 0
+  G3_d_p1_s1           G3_d   선택 3
+  G3_d_p1_s2           G3_d   선택 0
+  H1_d_p1_s0           H1_d   선택 0
+  H1_d_p1_s1           H1_d   선택 0
+  H1_d_p1_s2           H1_d   선택 5
+  H1_d_p1_s3           H1_d   선택 4
+  H1_d_p1_s4           H1_d   선택 0
+  H2_d_p1_s0           H2_d   선택 1
+  H2_d_p1_s1           H2_d   선택 3
+  H2_d_p1_s2           H2_d   선택 1
+  H2_d_p1_s3           H2_d   선택 3
+  H2_d_p1_s4           H2_d   선택 3
+  H3_d_p1_s0           H3_d   선택 0
+  H3_d_p1_s1           H3_d   선택 0
+  H3_d_p1_s2           H3_d   선택 1
+  H3_d_p1_s3           H3_d   선택 0
+  H3_d_p1_s4           H3_d   선택 1
+  R_p1_s100            R      선택 0
+  R_p1_s101            R      선택 1
+  R_p1_s102            R      선택 0
+[v2] 선택 파일 91개, 최종 후보 113개
+  A_p1_s0              A      선택 2
+  A_p1_s1              A      선택 0
+  A_p1_s2              A      선택 0
+  B_d_p1_s0            B_d    선택 3
+  B_d_p1_s1            B_d    선택 1
+  B_d_p1_s2            B_d    선택 2
+  B_q_p1_s0            B_q    선택 0
+  B_q_p1_s1            B_q    선택 2
+  B_q_p1_s2            B_q    선택 1
+  C_d_p1_s0            C_d    선택 0
+  C_d_p1_s1            C_d    선택 0
+  C_d_p1_s2            C_d    선택 0
+  D_d_p1_s0            D_d    선택 1
+  D_d_p1_s1            D_d    선택 1
+  D_d_p1_s2            D_d    선택 1
+  E_d_p1_s0            E_d    선택 2
+  E_d_p1_s1            E_d    선택 0
+  E_d_p1_s2            E_d    선택 1
+  E_d_p1_s3            E_d    선택 0
+  E_d_p1_s4            E_d    선택 0
+  G1_d_p1_s0           G1_d   선택 2
+  G1_d_p1_s1           G1_d   선택 3
+  G1_d_p1_s2           G1_d   선택 1
+  G1_d_p1_s3           G1_d   선택 1
+  G1_d_p1_s4           G1_d   선택 0
+  G2_d_p1_s0           G2_d   선택 3
+  G2_d_p1_s1           G2_d   선택 1
+  G2_d_p1_s2           G2_d   선택 1
+  G2_d_p1_s3           G2_d   선택 0
+  G2_d_p1_s4           G2_d   선택 0
+  G3_d_p1_s0           G3_d   선택 0
+  G3_d_p1_s1           G3_d   선택 3
+  G3_d_p1_s2           G3_d   선택 0
+  H1_d_p1_s0           H1_d   선택 0
+  H1_d_p1_s1           H1_d   선택 0
+  H1_d_p1_s2           H1_d   선택 5
+  H1_d_p1_s3           H1_d   선택 3
+  H1_d_p1_s4           H1_d   선택 0
+  H2_d_p1_s0           H2_d   선택 1
+  H2_d_p1_s1           H2_d   선택 2
+  H2_d_p1_s2           H2_d   선택 0
+  H2_d_p1_s3           H2_d   선택 2
+  H2_d_p1_s4           H2_d   선택 2
+  H3_d_p1_s0           H3_d   선택 0
+  H3_d_p1_s1           H3_d   선택 0
+  H3_d_p1_s2           H3_d   선택 1
+  H3_d_p1_s3           H3_d   선택 0
+  H3_d_p1_s4           H3_d   선택 1
+  R_p1_s100            R      선택 0
+  R_p1_s101            R      선택 1
+  R_p1_s102            R      선택 0
+  V2B_d_p2_s10         V2B_d  선택 1
+  V2B_d_p2_s11         V2B_d  선택 3
+  V2B_d_p2_s12         V2B_d  선택 1
+  V2B_d_p2_s13         V2B_d  선택 3
+  V2B_d_p2_s14         V2B_d  선택 3
+  V2B_d_p2_s15         V2B_d  선택 2
+  V2B_d_p2_s16         V2B_d  선택 0
+  V2B_d_p2_s17         V2B_d  선택 3
+  V2B_d_p2_s18         V2B_d  선택 1
+  V2B_d_p2_s19         V2B_d  선택 1
+  V2B_q_p2_s10         V2B_q  선택 0
+  V2B_q_p2_s11         V2B_q  선택 0
+  V2B_q_p2_s12         V2B_q  선택 1
+  V2B_q_p2_s13         V2B_q  선택 1
+  V2B_q_p2_s14         V2B_q  선택 1
+  V2BL_d_p2_s10        V2BL_d 선택 2
+  V2BL_d_p2_s11        V2BL_d 선택 4
+  V2BL_d_p2_s12        V2BL_d 선택 0
+  V2BL_d_p2_s13        V2BL_d 선택 5
+  V2BL_d_p2_s14        V2BL_d 선택 5
+  V2BL_d_p2_s15        V2BL_d 선택 3
+  V2BL_d_p2_s16        V2BL_d 선택 1
+  V2BL_d_p2_s17        V2BL_d 선택 2
+  V2BL_d_p2_s18        V2BL_d 선택 0
+  V2BL_d_p2_s19        V2BL_d 선택 1
+  V2BS_d_p2_s10        V2BS_d 선택 1
+  V2BS_d_p2_s11        V2BS_d 선택 4
+  V2BS_d_p2_s12        V2BS_d 선택 3
+  V2BS_d_p2_s13        V2BS_d 선택 2
+  V2BS_d_p2_s14        V2BS_d 선택 2
+  V2H_d_p2_s10         V2H_d  선택 2
+  V2H_d_p2_s11         V2H_d  선택 1
+  V2H_d_p2_s12         V2H_d  선택 1
+  V2H_d_p2_s13         V2H_d  선택 0
+  V2H_d_p2_s14         V2H_d  선택 2
+  V2H_q_p2_s10         V2H_q  선택 0
+  V2H_q_p2_s11         V2H_q  선택 1
+  V2H_q_p2_s12         V2H_q  선택 0
+  V2H_q_p2_s13         V2H_q  선택 0
+  V2H_q_p2_s14         V2H_q  선택 0
+[v3] 선택 파일 20개, 최종 후보 39개
+  V3BC_d_p3_s10        V3BC_d 선택 1
+  V3BC_d_p3_s11        V3BC_d 선택 4
+  V3BC_d_p3_s12        V3BC_d 선택 2
+  V3BC_d_p3_s13        V3BC_d 선택 2
+  V3BC_d_p3_s14        V3BC_d 선택 4
+  V3BC_d_p3_s15        V3BC_d 선택 1
+  V3BC_d_p3_s16        V3BC_d 선택 1
+  V3BC_d_p3_s17        V3BC_d 선택 4
+  V3BC_d_p3_s18        V3BC_d 선택 2
+  V3BC_d_p3_s19        V3BC_d 선택 1
+  V3BP_d_p3_s10        V3BP_d 선택 2
+  V3BP_d_p3_s11        V3BP_d 선택 2
+  V3BP_d_p3_s12        V3BP_d 선택 3
+  V3BP_d_p3_s13        V3BP_d 선택 2
+  V3BP_d_p3_s14        V3BP_d 선택 1
+  V3BP_d_p3_s15        V3BP_d 선택 2
+  V3BP_d_p3_s16        V3BP_d 선택 0
+  V3BP_d_p3_s17        V3BP_d 선택 2
+  V3BP_d_p3_s18        V3BP_d 선택 1
+  V3BP_d_p3_s19        V3BP_d 선택 2
+고유 후보 154개
+[v1]
+   method  runs  runs_with_selection  mean_test_ir_net  sd_test_ir_net  mean_n_selected  frac_test_positive  llm_cost_usd
+0       A     3                    1             1.828             NaN            0.667               1.000         0.000
+1     B_d     3                    3             1.490           0.367            2.000               1.000         0.099
+2     B_q     3                    2             1.530           0.191            1.000               1.000         0.313
+3     C_d     3                    0               NaN             NaN            0.000                 NaN         0.325
+4     D_d     3                    3             0.184           0.447            1.667               0.333         0.365
+5     E_d     5                    2             0.830           0.549            0.800               1.000         0.763
+6    G1_d     5                    5             0.529           0.654            1.800               0.667         0.878
+7    G2_d     5                    4             0.954           0.612            1.400               0.875         0.951
+8    G3_d     3                    1             0.249             NaN            1.000               0.667         0.666
+9    H1_d     5                    2             0.676           0.084            1.800               0.900         1.201
+10   H2_d     5                    5             0.186           0.524            2.200               0.467         0.966
+11   H3_d     5                    2             1.195           0.206            0.400               1.000         0.847
+12      R     3                    1             1.553             NaN            0.333               1.000         0.000
+[v2]
+    method  runs  runs_with_selection  mean_test_ir_net  sd_test_ir_net  mean_n_selected  frac_test_positive  llm_cost_usd
+0        A     3                    1             1.828             NaN            0.667               1.000         0.000
+1      B_d     3                    3             1.490           0.367            2.000               1.000         0.099
+2      B_q     3                    2             1.530           0.191            1.000               1.000         0.313
+3      C_d     3                    0               NaN             NaN            0.000                 NaN         0.325
+4      D_d     3                    3             0.946           1.041            1.000               0.667         0.365
+5      E_d     5                    2             0.762           0.645            0.600               1.000         0.763
+6     G1_d     5                    4             0.865           0.423            1.400               0.917         0.878
+7     G2_d     5                    3             1.447           0.052            1.000               1.000         0.951
+8     G3_d     3                    1             0.249             NaN            1.000               0.667         0.666
+9     H1_d     5                    2             0.762           0.205            1.600               0.900         1.201
+10    H2_d     5                    4             0.559           0.684            1.400               0.500         0.966
+11    H3_d     5                    2             1.195           0.206            0.400               1.000         0.847
+12       R     3                    1             1.553             NaN            0.333               1.000         0.000
+13  V2BL_d    10                    8             1.481           0.318            2.300               1.000         0.563
+14  V2BS_d     5                    5             1.398           0.479            2.400               1.000         0.263
+15   V2B_d    10                    9             1.338           0.242            1.800               1.000         0.615
+16   V2B_q     5                    3             0.895           0.573            0.600               1.000         0.901
+17   V2H_d     5                    4             1.482           0.326            1.200               1.000         0.689
+18   V2H_q     5                    1             0.516             NaN            0.200               1.000         2.123
+  P1 v2 코어: V2B_d - B_d {'diff': -0.15238216938616134, 't': -0.6723338154482555, 'n': [9, 3]}
+  P1 v2 코어: V2B_d - B_d [풀] {'diff': -0.5201389553858469, 't': -0.9736209216637496, 'n': [10, 3]}
+  P2a 가설 단계 (v2): V2H_d - V2B_d {'diff': 0.03209873374697597, 't': 0.24226590665269412, 'n': 4}
+  P2a 가설 단계 (v2): V2H_d - V2B_d [풀] {'diff': -0.3552754209054557, 't': -1.224802461446641, 'n': 5}
+  P2b 가설 단계 (v1): 가설 방식 전체 - B_d {'diff': -0.6058244360099594, 't': -2.4585543722203558, 'n': [21, 3]}
+  P2b 가설 단계 (v1): 가설 방식 전체 - B_d [풀] {'diff': -1.3429509044631511, 't': -2.6673883121626205, 'n': [39, 3]}
+  P3a LLM 가치: V2B_d - A None
+  P3a LLM 가치: V2B_d - A [풀] {'diff': 0.7655815447795128, 't': 1.154393673817445, 'n': [10, 3]}
+  P3b LLM 가치: V2B_d - R None
+  P3b LLM 가치: V2B_d - R [풀] {'diff': 0.87686692705208, 't': 1.5692751874864002, 'n': [10, 3]}
+  R1 Qwen 재현 (탐색): V2H_q - V2B_q None
+  R1 Qwen 재현 (탐색): V2H_q - V2B_q [풀] {'diff': -0.4340837211603551, 't': -1.2571291898145718, 'n': 5}
+[v3]
+   method  runs  runs_with_selection  mean_test_ir_net  sd_test_ir_net  mean_n_selected  frac_test_positive  llm_cost_usd
+0  V3BC_d    10                   10             1.385           0.249              2.2                 1.0         0.489
+1  V3BP_d    10                    9             1.664           0.368              1.7                 1.0         0.469
+  P4 풀 목표 (v3 주 지표): V3BP_d - V2B_d, 풀 테스트 IR {'diff': 0.2961093238811512, 't': 1.6515052573817575, 'n': 10}
+  P4b 풀 목표 (보조): V3BP_d - V2B_d, 후보 평균 테스트 IR {'diff': 0.3268912928808303, 't': 2.1028052985512447, 'n': 9}
+  X1 상관 페널티 (탐색): V3BC_d - V2B_d, 풀 테스트 IR {'diff': 0.482318063787422, 't': 2.6799772353454006, 'n': 10}
