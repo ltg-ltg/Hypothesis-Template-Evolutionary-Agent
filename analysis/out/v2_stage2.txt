@@ -1,0 +1,31 @@
+V2B_d_p2_s10 sel 1 pass 6 {'fail_t': 5, 'selected': 1} fitpass 0 smooth None choices {'inject': 2, 'crossover': 5, 'mutate': 5} best 0.91 cost 0.0427 sec 1004.1
+V2B_d_p2_s11 sel 3 pass 10 {'selected': 3, 'dup_corr': 4, 'fail_t': 2, 'fail_novelty': 1} fitpass 4 smooth None choices {'mutate': 2, 'inject': 8, 'crossover': 6, 'local': 2} best 3.07 cost 0.055 sec 1119.9
+V2B_d_p2_s12 sel 1 pass 5 {'fail_t': 3, 'selected': 1, 'fail_sign': 1} fitpass 0 smooth None choices {'local': 2, 'mutate': 2, 'crossover': 6, 'inject': 8} best 1.41 cost 0.0569 sec 1189.4
+V2B_d_p2_s13 sel 3 pass 7 {'selected': 3, 'dup_corr': 2, 'fail_novelty': 1, 'fail_t': 1} fitpass 2 smooth None choices {'mutate': 6, 'crossover': 6, 'inject': 6} best 2.06 cost 0.0675 sec 1588.9
+V2B_d_p2_s14 sel 3 pass 7 {'selected': 3, 'fail_t': 2, 'dup_corr': 2} fitpass 2 smooth None choices {'inject': 5, 'mutate': 5, 'crossover': 6, 'local': 2} best 2.47 cost 0.056 sec 1366.6
+V2BS_d_p2_s10 sel 1 pass 7 {'fail_t': 3, 'fail_novelty': 2, 'fail_sign': 1, 'selected': 1} fitpass 1 smooth {'requested': 10, 'made': 6, 'no_variant': 4} choices {'inject': 5, 'mutate': 4, 'smooth': 10, 'crossover': 2} best 2.0 cost 0.0402 sec 748.2
+V2BS_d_p2_s11 sel 4 pass 9 {'selected': 4, 'dup_corr': 2, 'fail_t': 3} fitpass 4 smooth {'requested': 4, 'made': 2, 'no_variant': 2} choices {'mutate': 9, 'smooth': 4, 'crossover': 6, 'inject': 2} best 2.69 cost 0.0621 sec 868.6
+V2BS_d_p2_s12 sel 3 pass 11 {'selected': 3, 'dup_corr': 2, 'fail_t': 6} fitpass 5 smooth {'requested': 3, 'made': 2, 'no_variant': 1} choices {'smooth': 3, 'mutate': 4, 'local': 3, 'inject': 1, 'crossover': 4} best 3.11 cost 0.038 sec 617.8
+V2BS_d_p2_s13 sel 2 pass 7 {'selected': 2, 'fail_t': 5} fitpass 4 smooth {'requested': 4, 'made': 1, 'no_variant': 3} choices {'mutate': 8, 'crossover': 4, 'smooth': 4, 'inject': 7, 'local': 1} best 2.26 cost 0.0782 sec 934.0
+V2BS_d_p2_s14 sel 2 pass 13 {'selected': 2, 'fail_sign': 1, 'dup_corr': 3, 'fail_t': 7} fitpass 6 smooth {'requested': 3, 'made': 2, 'no_variant': 1} choices {'inject': 5, 'mutate': 2, 'local': 1, 'crossover': 7, 'smooth': 3} best 2.93 cost 0.0444 sec 664.6
+V2B [1 3 1 3 3] 2.2 V2BS [1 4 3 2 2] 2.4 diff 0.2 t 0.34299717028501775
+10 selected templates: ['ts_decay(neg(div($F1, $F2)), 60)']
+11 selected templates: ['add(rank($F1), rank(div($F2, $F3)))', 'add(rank($F1), zscore(div($F2, $F3)))', 'rank(add($F1, ts_delta($F2, $W1)))', 'add(rank($F1), ts_rank(div($F2, $F3), $W1))']
+12 selected templates: ['zscore(add(div($F1, $F2), $F3))', 'mul(rank($F1), rank(add(div($F2, $F3), div($F4, $F5))))', 'mul(rank($F1), rank(ts_mean(div($F2, $F3), $W1)))']
+13 selected templates: ['add(rank(div(sub($F1, $F2), $F3)), rank(ts_zscore($F4, $W1)))', 'add(rank($F3), ts_rank(div($F1, $F2), $W1))']
+14 selected templates: ['zscore(add(div($F1, $F2), ts_rank($F3, $W1)))', 'zscore(add(div($F1, $F2), $F3))']
+    seed                   desc  d_fit  d_net  d_gross  to_p  to_c  fit_c  fit_p
+0     10  smooth:replace_rank20   0.66  -0.03     0.09  0.16  0.16  -0.56  -1.22
+1     10          smooth:wrap10  -0.63  -0.35    -0.20  0.17  0.21  -0.92  -0.29
+2     10          smooth:wrap20   1.00   0.13    -0.42  0.44  0.28  -2.70  -3.71
+3     10     smooth:widen20->60   0.14   0.07     0.05  0.16  0.17  -0.42  -0.56
+4     10          smooth:wrap60   0.31   0.03     0.08  0.06  0.07   0.45   0.14
+5     10           smooth:wrap5  -0.40  -0.16    -0.20  0.17  0.15  -0.68  -0.29
+6     11          smooth:wrap20   2.27   0.72    -0.19  0.83  0.68  -6.72  -8.99
+7     11          smooth:wrap60  -1.91  -0.81    -1.06  0.10  0.07  -1.25   0.66
+8     12          smooth:wrap60  -3.13  -1.04    -1.20  0.09  0.08  -0.03   3.11
+9     12          smooth:wrap60  -2.54  -1.23    -0.96  0.16  0.12  -2.49   0.05
+10    13           smooth:wrap5  -2.18  -1.15    -1.11  0.13  0.08  -2.66  -0.48
+11    14   smooth:replace_rank5  -0.26  -0.04    -0.05  0.09  0.09   0.89   1.15
+12    14          smooth:wrap60  -2.95  -1.44    -1.69  0.08  0.05  -0.94   2.01
+n 13 improved fit 0.38 median d_fit -0.4 d_net -0.16 d_gross -0.2 turnover 0.158 -> 0.119 child>=1.65 0
