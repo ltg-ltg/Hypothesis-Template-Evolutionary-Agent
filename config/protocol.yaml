@@ -5,7 +5,8 @@ fixed_at: "2026-11-27"
 
 budget: 200                 # 방식별 실행당 평가 예산 B (슬롯 채우기·상수 평가 포함 모든 백테스트)
 seeds: [0, 1, 2]
-extra_seeds: [3, 4]          # 2026-11-28 추가: E_d·G1_d·G2_d만 (시드 편차가 방식 차이보다 커서). 테스트 전
+extra_seeds: [3, 4, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]   # 3·4: 2026-11-28 추가, E_d·G1_d·G2_d만 (테스트 전)
+                            # 10~19: 2026-11-30 테스트 확장 (docs/test_extension.md), A·R·B_d만. 코드·설정은 테스트 전과 같다
 methods:
   A:   {runner: method_a, args: {pop: 20}}                       # GP
   R:   {runner: control,  args: {method: R}, seed_offset: 100}   # 무작위 템플릿 탐색 (대조군과 다른 시드)
