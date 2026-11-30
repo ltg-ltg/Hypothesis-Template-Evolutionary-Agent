@@ -1,0 +1,16 @@
+# 최종 채택 방식 (2026-11-30, 테스트 확장 뒤 결정). 근거 docs/test_extension.md 5절
+# 이 파일이 운영(이후 실행)의 기준이다. 실험 사다리의 protocol*.yaml은 기록·재현용으로 남긴다.
+decided_at: "2026-11-30"
+method: V2B_d
+runner: method_v2
+args: {model: deepseek/deepseek-v4.1-flash, variant: B}   # protocol_v2.yaml의 V2B_d와 같다
+budget: 200
+selection: protocol_v2.yaml   # 선택 규칙 (새로움 관문 포함)·통과 기준 대조군은 v2 그대로
+
+retired:                      # 운영 미사용. 코드는 기존 보고 재현용으로만 남긴다 (method_v2 --allow-retired 필요)
+  V3BP_d: "풀 시너지 가점. 테스트 확장 P4 새 시드 [풀] t +0.06, 합쳐서 +0.99: 실익 없음, 실행 약 10% 느림"
+  V3BC_d: "상관 페널티. 검증 단계 미채택, 테스트 확장 X1 후보 평균 t −2.57"
+
+caveat: >-
+  테스트 구간(2024년 이후)을 두 번 열었으므로 이 구간의 성과는 편향 없는 추정이 아니다.
+  다음 확인은 데이터 끝 이후 새 기간(전진 검증)에서 한다.

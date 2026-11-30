@@ -73,8 +73,13 @@ def main() -> None:
     ap.add_argument("--shared-init", action="store_true", help="v3: 초기화 LLM 응답을 기준 실행 기록에서 받는다")
     ap.add_argument("--corr-penalty", action="store_true", help="v3 첫 단계: 다른 계통과의 상관 감점")
     ap.add_argument("--pool-synergy", action="store_true", help="v3 둘째 단계: 풀 t 한계 기여 가점")
+    ap.add_argument("--allow-retired", action="store_true",
+                    help="운영 미사용 v3 기능(--corr-penalty, --pool-synergy)을 기존 보고 재현용으로 켠다 (config/final.yaml)")
     ap.add_argument("--init-rounds", type=int, default=None, help="스모크 테스트용 (기본은 v2.yaml)")
     args = ap.parse_args()
+    if (args.corr_penalty or args.pool_synergy) and not args.allow_retired:
+        ap.error("--corr-penalty/--pool-synergy는 2026-11-30 폐기됐다 (config/final.yaml, 최종 채택 V2B_d). "
+                 "기존 v3 실행 재현에만 --allow-retired와 함께 쓴다")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
     V = args.variant
