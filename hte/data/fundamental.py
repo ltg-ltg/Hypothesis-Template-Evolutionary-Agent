@@ -1,6 +1,6 @@
 """재무 이벤트 → (날짜 × 종목) 매트릭스.
 
-입력: fundamental_events.parquet (kr_quant_machine이 만든 것)
+입력: fundamental_events.parquet (hte.ingest.fund_events가 만든 것. 2026-11-30 전에는 kr_quant_machine)
     한 행 = 회사의 공시 접수일 하나. 그날까지 접수된 공시만으로 계산한 최신 회계기간의 필드 값.
     정정본이 들어오면 그 접수일에 새 행이 생긴다.
 

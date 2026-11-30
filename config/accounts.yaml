@@ -1,0 +1,39 @@
+# 표준 계정 매핑 ([1] 재무). src/ingest/dart_fundamentals.py가 읽는다.
+#
+# kind: stock = 시점 값(재무상태표), flow = 기간 값(손익·현금흐름, 누적으로 공시됨)
+# concepts: 앞에 있을수록 우선한다.
+# label: 표준 계정이 없을 때만 쓴다. 회사 자체 계정(entity) 중 한글 라벨이 이 정규식에 맞는 것.
+#        라벨은 공백과 앞 번호("Ⅰ.", "1." 등)를 뗀 뒤 전체 일치로 비교한다.
+version: 1
+accounts:
+  assets:              {kind: stock, concepts: ["ifrs-full:Assets"]}
+  current_assets:      {kind: stock, concepts: ["ifrs-full:CurrentAssets"]}
+  cash:                {kind: stock, concepts: ["ifrs-full:CashAndCashEquivalents"]}
+  receivables:         {kind: stock, concepts: ["ifrs-full:TradeAndOtherCurrentReceivables", "dart:ShortTermTradeReceivable"]}
+  inventories:         {kind: stock, concepts: ["ifrs-full:Inventories"]}
+  ppe:                 {kind: stock, concepts: ["ifrs-full:PropertyPlantAndEquipment"]}
+  intangibles:         {kind: stock, concepts: ["ifrs-full:IntangibleAssetsOtherThanGoodwill", "ifrs-full:IntangibleAssetsAndGoodwill"]}
+  liabilities:         {kind: stock, concepts: ["ifrs-full:Liabilities"]}
+  current_liabilities: {kind: stock, concepts: ["ifrs-full:CurrentLiabilities"]}
+  short_borrowings:    {kind: stock, concepts: ["ifrs-full:ShorttermBorrowings"]}
+  long_borrowings:     {kind: stock, concepts: ["dart:LongTermBorrowingsGross"]}
+  equity:              {kind: stock, concepts: ["ifrs-full:Equity"]}
+  equity_parent:       {kind: stock, concepts: ["ifrs-full:EquityAttributableToOwnersOfParent"]}
+  issued_capital:      {kind: stock, concepts: ["ifrs-full:IssuedCapital"]}
+  retained_earnings:   {kind: stock, concepts: ["ifrs-full:RetainedEarnings"]}
+
+  revenue:             {kind: flow, concepts: ["ifrs-full:Revenue"], label: "매출액|매출|영업수익|수익\\(매출액\\)"}
+  cost_of_sales:       {kind: flow, concepts: ["ifrs-full:CostOfSales"]}
+  gross_profit:        {kind: flow, concepts: ["ifrs-full:GrossProfit"]}
+  sga:                 {kind: flow, concepts: ["dart:TotalSellingGeneralAdministrativeExpenses"]}
+  operating_income:    {kind: flow, concepts: ["dart:OperatingIncomeLoss"], label: "영업이익|영업이익\\(손실\\)|영업손익|영업손실"}
+  finance_costs:       {kind: flow, concepts: ["ifrs-full:FinanceCosts"]}
+  pretax_income:       {kind: flow, concepts: ["ifrs-full:ProfitLossBeforeTax"]}
+  income_tax:          {kind: flow, concepts: ["ifrs-full:IncomeTaxExpenseContinuingOperations"]}
+  net_income:          {kind: flow, concepts: ["ifrs-full:ProfitLoss"]}
+  net_income_parent:   {kind: flow, concepts: ["ifrs-full:ProfitLossAttributableToOwnersOfParent"]}
+  cfo:                 {kind: flow, concepts: ["ifrs-full:CashFlowsFromUsedInOperatingActivities"]}
+  cfi:                 {kind: flow, concepts: ["ifrs-full:CashFlowsFromUsedInInvestingActivities"]}
+  cff:                 {kind: flow, concepts: ["ifrs-full:CashFlowsFromUsedInFinancingActivities"]}
+  capex:               {kind: flow, concepts: ["ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"]}
+  dividends_paid:      {kind: flow, concepts: ["ifrs-full:DividendsPaidClassifiedAsFinancingActivities", "ifrs-full:DividendsPaid"]}

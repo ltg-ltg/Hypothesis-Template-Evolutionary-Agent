@@ -1,6 +1,7 @@
 # 데이터 위치와 패널 빌드 설정.
 #
-# data_root: kr_quant_machine에서 복사한 정제 데이터 (clean/, fields/)
+# data_root: 수집기(hte.ingest)가 쓰는 곳. raw/(API 원본), clean/, fields/, logs/
+#            (2026-11-30부터 자체 수집. 그 전에는 kr_quant_machine에서 복사한 정제 데이터)
 # panel_dir: python -m hte.data.build 가 만드는 (날짜 × 종목) 패널
 data_root: C:/hte_data
 panel_dir: C:/hte_data/panels
