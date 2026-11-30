@@ -10,8 +10,9 @@
 2. 대조군: 그 구간으로 무작위 템플릿을 평가해 통과 기준 τ를 만든다 (HTE_CONTROL_PATTERN = ctl_{배치}_s*).
 3. 탐색: method_v2 --variant B (V2B_d 그대로) 실행 4개. 시드는 기준일에서 정한다.
 4. 선택: protocol_v2 선택 규칙 그대로 (새로움 관문 포함) → artifacts/discovery/{배치}/selections/
-5. 편입: 선택 후보를 점수 내림차순(같으면 시드·후보 id)으로 훑으며, 풀(기존 + 이번에 넣은 것)과 배치 구간 학습+검증의
-   리밸런싱 신호 순위 상관 |ρ| ≥ 0.7이면 넣지 않는다. 풀이 30개를 넘으면 편입이 오래된 것부터 뺀다.
+5. 편입: 선택 후보를 점수 내림차순(같으면 시드·후보 id)으로 훑으며, 마스터 풀(현재 풀 + 이번에 넣은 것 + 제거 후
+   retired_block_years년이 안 지난 제거 후보)과 배치 구간 학습+검증의 리밸런싱 신호 순위 상관 |ρ| ≥ 0.7이면 넣지 않는다.
+   풀이 30개를 넘으면 편입이 오래된 것부터 빼서 pool_B.json의 retired로 옮긴다 (수식까지 보관).
 6. 기록: artifacts/forward/pool_B.json (현재 풀), pool_B_history.jsonl (편입·제거 사건), discovery/{배치}.json (배치 요약).
    커밋·푸시한다. 다음 주간 기록부터 트랙 B 신호에 반영된다.
 
@@ -100,7 +101,7 @@ def init_pool() -> None:
     day = man["created_at"][:10]
     members = [member(c, "A_frozen", day) for c in man["kept"]]
     pool = {"version": 1, "updated_at": datetime.now().isoformat(timespec="seconds"), "batch": "A_frozen",
-            "members": members}
+            "members": members, "retired": []}
     write_pool(pool, [{"event": "init", "batch": "A_frozen", "at": pool["updated_at"], "key": m["key"]} for m in members])
     log(f"트랙 B 풀 시작: 동결 후보 {len(members)}개 → {POOL}")
 
@@ -111,17 +112,27 @@ def ordered_new(sels: list[dict]) -> list[dict]:
     return sorted(cands, key=lambda c: (-c["score"], seed(c["run_id"]), c["candidate_id"]))
 
 
+def blocking_retired(retired: list[dict], today: str, block_years) -> list[dict]:
+    """편입을 막는 제거 후보: 제거 후 block_years년이 안 지난 것 (None이면 전부, 영구 차단)."""
+    if block_years is None:
+        return list(retired)
+    cutoff = pd.Timestamp(today) - pd.DateOffset(years=block_years)
+    return [r for r in retired if pd.Timestamp(r["retired_at"]) > cutoff]
+
+
 def admit_retire(pool_members: list[dict], new: list[dict], reb: dict, corr_fn, max_corr: float, max_size: int,
-                 batch: str, today: str) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
-    """반환 (새 풀, 편입, 중복으로 거절, 제거). reb: key → 리밸런싱 순위 (배치 구간)."""
+                 batch: str, today: str, retired_block: list[dict] = ()) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+    """반환 (새 풀, 편입, 중복으로 거절, 제거). reb: key → 리밸런싱 순위 (배치 구간).
+    중복 비교 대상 = 마스터 풀: 현재 풀 + 이번에 편입한 것 + 차단 기간 안의 제거 후보 (retired_block)."""
     members = list(pool_members)
     admitted, rejected = [], []
     for c in new:
         m = member(c, batch, today)
-        corrs = [(abs(corr_fn(reb[m["key"]], reb[x["key"]])), x["key"]) for x in members]
-        worst = max(corrs) if corrs else None
+        corrs = [(abs(corr_fn(reb[m["key"]], reb[x["key"]])), x["key"], "active") for x in members] + \
+                [(abs(corr_fn(reb[m["key"]], reb[x["key"]])), x["key"], "retired") for x in retired_block]
+        worst = max(corrs, key=lambda x: x[0]) if corrs else None
         if worst is not None and worst[0] >= max_corr:
-            rejected.append({**m, "dup_of": worst[1], "corr": float(worst[0])})
+            rejected.append({**m, "dup_of": worst[1], "dup_of_status": worst[2], "corr": float(worst[0])})
             continue
         m["max_corr_pool"] = float(worst[0]) if worst else None
         members.append(m)
@@ -130,7 +141,7 @@ def admit_retire(pool_members: list[dict], new: list[dict], reb: dict, corr_fn, 
     while len(members) > max_size:
         oldest = min(members, key=lambda x: (x["admitted_at"], x["score"]))
         members.remove(oldest)
-        retired.append(oldest)
+        retired.append({**oldest, "retired_at": today, "retire_batch": batch})
     return members, admitted, rejected, retired
 
 
@@ -228,13 +239,15 @@ def run_batch(args) -> str:
     ops = Ops(g.numeric["min_periods_ratio"], g.numeric["min_cs_count"])
     new = ordered_new(sels)
     reb = {}
-    for c in [*pool["members"], *[member(c, batch, "") for c in new]]:
+    today = datetime.now().strftime("%Y-%m-%d")
+    blockers = blocking_retired(pool.get("retired", []), today, cfg["pool"].get("retired_block_years"))
+    for c in [*pool["members"], *blockers, *[member(c, batch, "") for c in new]]:
         sig = adopted_signal(c["adopted_exprs"], g, ev, ops)
         sig = -sig if c["sign"] == -1 else sig
         reb[c["key"]] = np.vstack([data.signal_at_rebalances(sig, seg) for seg in ("train", "valid")])
-    today = datetime.now().strftime("%Y-%m-%d")
     members, admitted, rejected, retired = admit_retire(pool["members"], new, reb, signal_corr,
-                                                        cfg["pool"]["max_corr"], cfg["pool"]["max_size"], batch, today)
+                                                        cfg["pool"]["max_corr"], cfg["pool"]["max_size"], batch, today,
+                                                        blockers)
 
     # 6. 기록
     summ = {"batch": batch, "as_of": str(as_of.date()), "window": win, "config_version": cfg["version"],
@@ -245,13 +258,16 @@ def run_batch(args) -> str:
                 encoding="utf-8")).get("llm") or {}).get("cost") or 0 for r in ok_runs),
             "pool_before": len(pool["members"]), "pool_after": len(members),
             "admitted": [m["key"] for m in admitted],
-            "rejected": [{"key": r["key"], "dup_of": r["dup_of"], "corr": r["corr"]} for r in rejected],
+            "rejected": [{"key": r["key"], "dup_of": r["dup_of"], "dup_of_status": r["dup_of_status"], "corr": r["corr"]}
+                         for r in rejected],
+            "n_retired_blocking": len(blockers), "n_retired_total": len(pool.get("retired", [])),
             "retired": [m["key"] for m in retired], "finished_at": datetime.now().isoformat(timespec="seconds")}
     if args.no_commit:
         (work / "summary_dry.json").write_text(json.dumps(summ, ensure_ascii=False, indent=1), encoding="utf-8")
         return f"리허설 끝 (풀 변경·커밋 안 함): 선택 {sum(summ['n_selected'].values())}, 편입 {len(admitted)}, " \
                f"거절 {len(rejected)}, 제거 {len(retired)} → {work / 'summary_dry.json'}"
-    new_pool = {"version": pool["version"] + 1, "updated_at": summ["finished_at"], "batch": batch, "members": members}
+    new_pool = {"version": pool["version"] + 1, "updated_at": summ["finished_at"], "batch": batch, "members": members,
+                "retired": [*pool.get("retired", []), *retired]}
     events = ([{"event": "admit", "batch": batch, "at": today, "key": m["key"]} for m in admitted] +
               [{"event": "retire", "batch": batch, "at": today, "key": m["key"]} for m in retired])
     write_pool(new_pool, events)

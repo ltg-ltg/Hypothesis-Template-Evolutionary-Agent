@@ -47,3 +47,27 @@ def test_admit_dedup_against_pool_and_new_then_retire_oldest():
     assert [m["key"] for m in admitted] == ["D:n2", "D:n3"]            # n1이 거절됐으니 n2는 n1과 비교하지 않는다
     assert [m["key"] for m in retired] == ["A:p2"]                     # 상한 3: 오래된 것 중 점수 낮은 것부터
     assert [m["key"] for m in members] == ["A:p1", "D:n2", "D:n3"]
+
+
+def test_master_pool_blocks_recent_retired_and_releases_old():
+    from hte.run.discover import blocking_retired
+    old = {**member(_c("A", "r_old", 0.5), "A_frozen", "2026-11-30"), "retired_at": "2027-01-02"}
+    recent = {**member(_c("A", "r_new", 0.5), "A_frozen", "2026-11-30"), "retired_at": "2028-06-03"}
+    blockers = blocking_retired([old, recent], "2029-02-01", 2)
+    assert [b["key"] for b in blockers] == ["A:r_new"]                 # 제거 후 2년 지난 것은 풀린다
+    assert len(blocking_retired([old, recent], "2029-02-01", None)) == 2
+    new = [_c("D", "n1", 0.8), _c("D", "n2", 0.7)]
+    corr = {frozenset({"A:r_new", "D:n1"}): 0.8, frozenset({"A:r_old", "D:n2"}): 0.9}
+    fn = lambda a, b: corr.get(frozenset({a, b}), 0.1)                 # noqa: E731
+    reb = {k: k for k in ["A:r_new", "A:r_old", "D:n1", "D:n2"]}
+    members, admitted, rejected, retired = admit_retire([], new, reb, fn, 0.7, 30, "D9", "2029-02-01", blockers)
+    assert [(r["key"], r["dup_of_status"]) for r in rejected] == [("D:n1", "retired")]
+    assert [m["key"] for m in admitted] == ["D:n2"]                    # 오래전에 제거된 r_old와 같아도 편입
+
+
+def test_retired_record_keeps_exprs_and_date():
+    pool = [member(_c("A", f"p{i}", 0.1 * i), "A_frozen", "2026-11-30") for i in range(3)]
+    _, _, _, retired = admit_retire(pool, [_c("D", "n", 0.9)], {k: k for k in ["A:p0", "A:p1", "A:p2", "D:n"]},
+                                    lambda a, b: 0.0, 0.7, 3, "D1", "2026-12-05")
+    assert retired[0]["key"] == "A:p0" and retired[0]["retired_at"] == "2026-12-05"
+    assert retired[0]["adopted_exprs"] == ["x"] and retired[0]["retire_batch"] == "D1"
