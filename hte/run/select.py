@@ -33,6 +33,7 @@ def main() -> None:
     ap.add_argument("--protocol-runs", action="store_true")
     ap.add_argument("--force", action="store_true", help="이미 동결한 선택을 다시 만든다 (테스트를 열기 전에만)")
     ap.add_argument("--protocol", default="protocol.yaml")
+    ap.add_argument("--sel-dir", default=None, help="출력 폴더 (기본: artifacts/selections_v{버전}). hte.run.discover가 배치 폴더를 준다")
     args = ap.parse_args()
     protocol = load_yaml(args.protocol)
     runs = protocol_run_ids(protocol) if args.protocol_runs else \
@@ -46,8 +47,11 @@ def main() -> None:
         from ..eval.novelty import FactorLibrary
         novelty = FactorLibrary(g, ev, data, load_yaml(protocol["selection"]["novelty"]))
         sel_dir = SEL_DIR.parent / f"selections_v{protocol['version']}"
+    if args.sel_dir:
+        from pathlib import Path
+        sel_dir = Path(args.sel_dir)
     sel_dir.mkdir(parents=True, exist_ok=True)
-    opened = (ROOT / "artifacts" / "test_access.jsonl").exists()
+    opened = (ROOT / "artifacts" / "test_access.jsonl").exists() and not args.sel_dir
     for run_id, method in runs:
         path = sel_dir / f"{run_id}.json"
         if path.exists() and not args.force:

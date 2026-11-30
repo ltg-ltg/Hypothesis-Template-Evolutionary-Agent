@@ -155,3 +155,16 @@ def test_llm_slot_conversion():
     assert t.slots["W1"].allowed == (10, 20, 60)
     spec = grammar_spec(g)
     assert all(op in spec for op in g.operators) and "operating_income_ttm" in spec
+
+
+def test_periods_env_override(tmp_path, monkeypatch):
+    from hte.eval.periods import PERIODS_ENV
+    f = tmp_path / "p.yaml"
+    f.write_text('warmup_start: "2016-01-01"\nsegments:\n  train: {start: "2018-01-01", end: "2023-12-31"}\n'
+                 '  valid: {start: "2024-01-01", end: "2025-12-31"}\n  test: {start: "2026-01-01", end: null}\n'
+                 'gap_days: 10\n', encoding="utf-8")
+    monkeypatch.setenv(PERIODS_ENV, str(f))
+    p = Periods.load()
+    assert p.search_end == pd.Timestamp("2025-12-31") and p.warmup_start == pd.Timestamp("2016-01-01")
+    monkeypatch.delenv(PERIODS_ENV)
+    assert Periods.load().search_end == pd.Timestamp("2023-12-31")

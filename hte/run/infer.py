@@ -2,7 +2,7 @@
 
     python -m hte.run.infer freeze                    # 결합 매니페스트를 한 번 만든다 (운영 결정 3)
     python -m hte.run.infer signal [--date D]         # 신호일 D(기본: 패널 마지막 날)의 종목 목록을 보여 준다
-    python -m hte.run.infer record [--date D]         # 전진 기록 artifacts/forward/{D}.json을 쓴다 (추가만)
+    python -m hte.run.infer record [--date D] [--track B]   # 전진 기록 (추가만). A: artifacts/forward/{D}.json, B: forward/B/{D}.json
     python -m hte.run.infer missed --date D --reason "..."   # 신호를 못 낸 주를 기록한다
     python -m hte.run.infer verify --date D           # 완료 기준: 절단 재현·보고 스크립트 풀 계산 재현
 
@@ -254,8 +254,21 @@ def entry_deadline(signal_date: pd.Timestamp, cal: dict[str, bool]) -> tuple[pd.
 
 
 # ---------------------------------------------------------------- signal / record
-def compute(date: str | None, confirmed: set[str], now: datetime) -> dict:
-    man, man_hash = load_combination()
+def track_candidates(track: str) -> tuple[list[dict], dict]:
+    """트랙 A = 동결 결합 매니페스트의 후보, 트랙 B = 발굴 풀 (artifacts/forward/pool_B.json)의 현재 후보."""
+    if track == "A":
+        man, man_hash = load_combination()
+        return man["kept"], {"combination_manifest_sha256": man_hash, "selections": man["selections"]}
+    from .discover import POOL
+    if not POOL.exists():
+        raise SystemExit("트랙 B 풀이 없다 (python -m hte.run.discover init-pool)")
+    pool = json.loads(POOL.read_text(encoding="utf-8"))
+    return pool["members"], {"pool_B_sha256": sha256_file(POOL), "pool_B_version": pool["version"],
+                             "pool_B_batch": pool["batch"]}
+
+
+def compute(date: str | None, confirmed: set[str], now: datetime, track: str = "A") -> dict:
+    cands, provenance = track_candidates(track)
     eng = Engine()
     dates = eng.panels.dates
     d = pd.Timestamp(date) if date else dates[-1]
@@ -265,7 +278,7 @@ def compute(date: str | None, confirmed: set[str], now: datetime) -> dict:
         raise SignalDateError(problems)
     ev, rows = eng.full_evaluator()
     local = dates[rows].get_loc(d)
-    ranks = [eng.candidate_rank(c, ev)[local] for c in man["kept"]]
+    ranks = [eng.candidate_rank(c, ev)[local] for c in cands]
     sig = combine([r[None, :] for r in ranks])[0]
     q, min_names = eng.cfg["quantile"], eng.cfg["min_names"]
     pick, n_valid = top_quantile(sig, q, min_names)
@@ -279,8 +292,10 @@ def compute(date: str | None, confirmed: set[str], now: datetime) -> dict:
     return {"signal_date": str(d.date()), "entry_date": str(entry.date()), "deadline": deadline.isoformat(),
             "n_universe": univ, "n_valid_signal": n_valid, "n_holdings": len(holdings),
             "quantile": q, "min_names": min_names, "holdings": holdings,
-            "candidates": [[c["run_id"], c["candidate_id"]] for c in man["kept"]],
-            "combination_manifest_sha256": man_hash, "selections": man["selections"],
+            "track": track,
+            "candidates": [[c["run_id"], c["candidate_id"]] + ([c["batch"], c["admitted_at"]] if track == "B" else [])
+                           for c in cands],
+            **provenance,
             "panel": eng.panel_fingerprint(), "git": git_state(),
             "confirmed_holidays": sorted(confirmed)}
 
@@ -325,8 +340,9 @@ class SignalDateError(RuntimeError):
         self.problems = problems
 
 
-def record_path(signal_date: str) -> Path:
-    return FORWARD_DIR / f"{signal_date}.json"
+def record_path(signal_date: str, track: str = "A") -> Path:
+    """트랙 A: artifacts/forward/{신호일}.json (처음 등록한 경로 그대로), 트랙 B: artifacts/forward/B/{신호일}.json."""
+    return FORWARD_DIR / f"{signal_date}.json" if track == "A" else FORWARD_DIR / "B" / f"{signal_date}.json"
 
 
 def status_for(signal_date: pd.Timestamp, deadline: datetime, now: datetime) -> str:
@@ -336,10 +352,10 @@ def status_for(signal_date: pd.Timestamp, deadline: datetime, now: datetime) -> 
 
 
 def write_record(rec: dict) -> Path:
-    path = record_path(rec["signal_date"])
+    path = record_path(rec["signal_date"], rec.get("track", "A"))
     if path.exists():
         raise SystemExit(f"이미 기록이 있다 (고치지 않는다): {path}")
-    FORWARD_DIR.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
     return path
 
@@ -350,6 +366,7 @@ def main() -> None:
     ap.add_argument("--date", default=None)
     ap.add_argument("--confirm-holiday", nargs="*", default=[], help="신호 주에 휴장으로 적힌 평일 (YYYYMMDD)을 확인한다")
     ap.add_argument("--reason", default=None)
+    ap.add_argument("--track", choices=["A", "B"], default="A", help="A = 동결 후보, B = 동결 + 발굴 풀")
     args = ap.parse_args()
     now = datetime.now(KST)
     if args.cmd == "freeze":
@@ -363,18 +380,19 @@ def main() -> None:
     if args.cmd == "missed":
         if not (args.date and args.reason):
             raise SystemExit("missed에는 --date와 --reason이 필요하다")
-        rec = {"signal_date": str(pd.Timestamp(args.date).date()), "status": "missed", "reason": args.reason,
+        rec = {"signal_date": str(pd.Timestamp(args.date).date()), "track": args.track, "status": "missed",
+               "reason": args.reason,
                "written_at": now.isoformat(timespec="seconds"), "git": git_state()}
         print(write_record(rec))
         return
     try:
-        rec = compute(args.date, confirmed_holidays(args.confirm_holiday), now)
+        rec = compute(args.date, confirmed_holidays(args.confirm_holiday), now, args.track)
     except SignalDateError as e:
         print("신호를 낼 수 없다:")
         for p in e.problems:
             print("  -", p)
         raise SystemExit(2)
-    print(f"신호일 {rec['signal_date']} → 진입 {rec['entry_date']} (마감 {rec['deadline']}), "
+    print(f"[트랙 {rec['track']}, 후보 {len(rec['candidates'])}개] 신호일 {rec['signal_date']} → 진입 {rec['entry_date']} (마감 {rec['deadline']}), "
           f"유니버스 {rec['n_universe']}, 유효 신호 {rec['n_valid_signal']}, 보유 {rec['n_holdings']}")
     for h in rec["holdings"][:10]:
         print(f"  {h['ticker']} {h['name'] or '':12} {h['signal']:.3f}")

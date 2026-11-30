@@ -14,6 +14,9 @@ import pandas as pd
 from ..config import ROOT, load_yaml
 
 TEST_LOG = ROOT / "artifacts" / "test_access.jsonl"
+# 2026-11-30: 이동 구간 발굴(hte.run.discover)용. 이 환경변수에 yaml 경로를 주면 config/periods.yaml 대신 읽는다.
+# 주지 않으면 기존과 같다 (실험 사다리·보고 재현에 영향 없음).
+PERIODS_ENV = "HTE_PERIODS_FILE"
 SEARCH_SEGMENTS = ("train", "valid")
 
 
@@ -25,7 +28,13 @@ class Periods:
 
     @classmethod
     def load(cls) -> "Periods":
-        raw = load_yaml("periods.yaml")
+        import os
+        path = os.environ.get(PERIODS_ENV)
+        if path:
+            import yaml
+            raw = yaml.safe_load(open(path, encoding="utf-8"))
+        else:
+            raw = load_yaml("periods.yaml")
         segs = {k: (pd.Timestamp(v["start"]), pd.Timestamp(v["end"]) if v["end"] else None)
                 for k, v in raw["segments"].items()}
         p = cls(pd.Timestamp(raw["warmup_start"]), segs, int(raw["gap_days"]))

@@ -1,0 +1,27 @@
+# 꾸준한 발굴 (트랙 B) 운영 설정. 2026-11-30 (docs/roadmap.md 1단계 "트랙 B").
+# 목적: 알파 감쇠에 대응해 동결 후보(트랙 A)에 새 후보를 주기적으로 더한다. 검증은 전진 기록으로만 한다.
+version: 1
+
+window:                       # 이동 구간: 기준일(as_of) = 발굴 시점 패널 마지막 날
+  valid_years: 2              # 검증 = (as_of − 2년, as_of]
+  train_years: 6              # 학습 = 검증 바로 앞 6년
+  warmup_years: 2             # 연산자 lookback·재무 TTM 준비
+  gap_days: 10                # config/periods.yaml과 같다
+
+search:                       # 최종 채택 방식 V2B_d 그대로 (config/final.yaml)
+  runner: method_v2
+  variant: B
+  model: deepseek/deepseek-v4.1-flash
+  budget: 200
+  runs_per_batch: 4
+  parallel: 4                 # 동시에 돌리는 실행 수 (대조군·탐색 각각)
+
+control:                      # 배치마다 그 구간으로 대조군을 새로 만든다 (통과 기준 τ)
+  runs: 4
+  templates_per_run: 125      # 기존 control_v2와 같은 규모 (합계 500)
+
+selection_protocol: protocol_v2.yaml   # 선택 규칙 (새로움 관문 포함) 그대로
+
+pool:
+  max_corr: 0.7               # 풀에 이미 있는 후보와 신호 순위 상관 |ρ| ≥ 0.7이면 넣지 않는다 (배치 구간의 학습+검증으로 잰다)
+  max_size: 30                # 넘으면 편입이 오래된 것부터 뺀다 (같으면 점수 낮은 것부터)

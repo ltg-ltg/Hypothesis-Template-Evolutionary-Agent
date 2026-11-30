@@ -21,10 +21,14 @@ from .metrics import EvalData, nw_t, signal_corr
 from .trials import TRIALS_DIR
 
 SELECT_SEGMENTS = ("train", "valid")
+CONTROL_ENV = "HTE_CONTROL_PATTERN"   # 주면 템플릿 대조군 파일 패턴을 바꾼다 (hte.run.discover). 자유 형식 대조군은 그대로
 
 
 def control_threshold(pattern: str, n_trials: int, cap: float) -> tuple[float, float, int]:
     """대조군 템플릿 점수 분포의 q 분위. q = min(cap, 1 − 1/N). 반환: (기준, q, 대조군 템플릿 수)."""
+    import os
+    if pattern and not pattern.startswith("control_ff"):    # 2026-11-30: 이동 구간 발굴은 배치별 대조군을 쓴다
+        pattern = os.environ.get(CONTROL_ENV, pattern)
     files = sorted(glob.glob(str(ROOT / "artifacts" / "control" / f"{pattern}.parquet")))
     if not files:
         raise FileNotFoundError(f"대조군 파일이 없다: artifacts/control/{pattern}.parquet")

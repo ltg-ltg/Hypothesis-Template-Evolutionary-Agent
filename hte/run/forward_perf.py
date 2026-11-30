@@ -1,6 +1,6 @@
 """전진 성과 집계 (docs/roadmap.md 1단계 운영 결정 2, 계산 세부 2-1).
 
-    python -m hte.run.forward_perf            # artifacts/forward/의 기록 → 주별 실현 성과·요약 (출력만, 파일은 artifacts/forward_perf/)
+    python -m hte.run.forward_perf [--track B]   # 기록 → 주별 실현 성과·요약 (파일은 artifacts/forward_perf/{트랙}/)
 
 주별 실현 성과 (기록 하나 = 신호일 s 하나). 평가기(hte.eval.metrics.EvalData)와 같은 계산이다.
 - 진입 = 패널에서 s 다음 거래일 시가. 청산 = 다음 주 신호일(그 주 마지막 거래일)의 다음 거래일 시가.
@@ -146,17 +146,23 @@ def verdict(n: int, t) -> str:
 
 
 def main() -> None:
-    recs = load_records()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--track", choices=["A", "B"], default="A")
+    args = ap.parse_args()
+    src = FORWARD_DIR if args.track == "A" else FORWARD_DIR / "B"
+    out_dir = OUT_DIR / args.track
+    recs = load_records(src)
     if not recs:
-        print("기록이 없다")
+        print(f"트랙 {args.track}: 기록이 없다")
         return
     first = min(r["signal_date"] for r in recs)
     mkt = Market.from_panels(start=str((pd.Timestamp(first) - pd.Timedelta(days=21)).date()))
     df = realize(recs, mkt)
     summ = summarize(df)
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    df.to_csv(OUT_DIR / "weekly.csv", index=False, encoding="utf-8")
-    (OUT_DIR / "summary.json").write_text(json.dumps(summ, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    df.to_csv(out_dir / "weekly.csv", index=False, encoding="utf-8")
+    (out_dir / "summary.json").write_text(json.dumps(summ, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     cols = [c for c in ("signal_date", "status", "realized", "entry_date", "exit_date", "n_bought", "turnover",
                         "excess_net") if c in df]
     print(df[cols].to_string(index=False))

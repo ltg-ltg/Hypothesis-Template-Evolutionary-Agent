@@ -111,3 +111,11 @@ def test_confirmed_holidays_combines_library_and_manual():
     h = infer.confirmed_holidays(["20990101"])
     assert {"20261225", "20261231", "20260717", "20990101"} <= h        # 라이브러리 + 수동(제헌절) + 명령줄
     assert "20261204" not in h
+
+
+def test_record_path_by_track(tmp_path, monkeypatch):
+    monkeypatch.setattr(infer, "FORWARD_DIR", tmp_path)
+    assert infer.record_path("2026-12-04") == tmp_path / "2026-12-04.json"
+    assert infer.record_path("2026-12-04", "B") == tmp_path / "B" / "2026-12-04.json"
+    infer.write_record({"signal_date": "2026-12-04", "track": "B", "status": "valid"})
+    assert (tmp_path / "B" / "2026-12-04.json").exists() and not (tmp_path / "2026-12-04.json").exists()

@@ -22,6 +22,7 @@ from datetime import datetime
 from ..config import ROOT
 
 LOG_FH = None
+WARNINGS: list[str] = []
 
 
 def log(msg: str) -> None:
@@ -79,22 +80,31 @@ def weekly(args) -> str:
     step([py, "-m", "hte.data.build"], "패널 빌드 실패")
 
     from ..data.panels import Panels
+    from .discover import POOL
     from .infer import record_path
     d = str(Panels.load().dates[-1].date())
-    rel = f"artifacts/forward/{d}.json"
-    if record_path(d).exists() and not args.dry_run:
+    tracks = ["A"] + (["B"] if POOL.exists() else [])       # B: 꾸준한 발굴 풀 (hte.run.discover)
+    todo = [t for t in tracks if not record_path(d, t).exists()]
+    if not todo and not args.dry_run:
         return f"신호일 {d}: 이미 기록이 있다. 할 일 없음"
     extra = ["--confirm-holiday", *args.confirm_holiday] if args.confirm_holiday else []
     if args.dry_run:
-        step([py, "-m", "hte.run.infer", "signal", "--date", d, *extra], f"신호일 {d} 점검 실패")
+        for t in tracks:
+            step([py, "-m", "hte.run.infer", "signal", "--date", d, "--track", t, *extra], f"트랙 {t} 신호일 {d} 점검 실패")
         step(["git", "push", "--dry-run", "origin", "HEAD"], "git push 인증 실패")
-        return f"리허설 통과: 신호일 {d} (기록·커밋 안 함)"
-    step([py, "-m", "hte.run.infer", "record", "--date", d, *extra], f"신호일 {d} 기록 실패")
-    step(["git", "add", "--", rel], "git add 실패")
-    step(["git", "commit", "-m", f"Forward record {d}", "--", rel], "git commit 실패")
+        return f"리허설 통과: 신호일 {d}, 트랙 {'·'.join(tracks)} (기록·커밋 안 함)"
+    for t in todo:
+        if run([py, "-m", "hte.run.infer", "record", "--date", d, "--track", t, *extra]) != 0:
+            if t == "A":
+                raise Fail(f"트랙 A 신호일 {d} 기록 실패")
+            WARNINGS.append(f"트랙 B 신호일 {d} 기록 실패 (트랙 A는 계속)")
+    rels = [record_path(d, t).relative_to(ROOT).as_posix() for t in todo if record_path(d, t).exists()]
+    step(["git", "add", "--", *rels], "git add 실패")
+    step(["git", "commit", "-m", f"Forward record {d} ({', '.join(t for t in todo if record_path(d, t).exists())})",
+          "--", *rels], "git commit 실패")
     if not args.no_push:
         step(["git", "push", "origin", "HEAD"], "git push 실패: 마감 전에 직접 푸시해야 한다")
-    return f"완료: {rel}"
+    return f"완료: {', '.join(rels)}"
 
 
 def main() -> None:
@@ -123,8 +133,12 @@ def main() -> None:
     log(msg)
     if not args.dry_run:                                  # 전진 성과 집계 (실패해도 기록에는 영향 없음)
         py = sys.executable.replace("pythonw.exe", "python.exe")
-        if run([py, "-m", "hte.run.forward_perf"]) != 0:
-            log("전진 성과 집계 실패 (기록은 정상)")
+        for t in ("A", "B"):
+            if run([py, "-m", "hte.run.forward_perf", "--track", t]) != 0:
+                log(f"트랙 {t} 전진 성과 집계 실패 (기록은 정상)")
+    if WARNINGS:
+        log("경고: " + "; ".join(WARNINGS))
+        notify("전진 기록 경고", "; ".join(WARNINGS))
     if args.notify_success or args.dry_run:
         notify("전진 기록", msg)
 
