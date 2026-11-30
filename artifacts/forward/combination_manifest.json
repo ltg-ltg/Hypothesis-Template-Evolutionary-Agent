@@ -1,0 +1,680 @@
+{
+ "created_at": "2026-11-30T20:29:42+09:00",
+ "rule": "docs/roadmap.md 1단계 결합 규칙 1~5, 운영 결정 3 (2026-11-30)",
+ "max_corr": 0.7,
+ "corr_segments": [
+  "train",
+  "valid"
+ ],
+ "selections": {
+  "artifacts/selections_v2/V2B_d_p2_s10.json": "fd5a0d1333ff671f85d7e6823c5d88e5cc3242f9f16ab51d487bb622759a1145",
+  "artifacts/selections_v2/V2B_d_p2_s11.json": "efd5fc1d8553b902125ed7324f0729de658db25b2ad95003adbf469a6f4637c2",
+  "artifacts/selections_v2/V2B_d_p2_s12.json": "ecff4af86d7568397a0a2efcfa72722e6048c52662cc614e884978150ecb0f82",
+  "artifacts/selections_v2/V2B_d_p2_s13.json": "311d277b4e1f54194d1c5668c9d73cdb2a30b4deb6ffdf4ce95cd7fd92d08bac",
+  "artifacts/selections_v2/V2B_d_p2_s14.json": "a647097ee57cad21ec7907d77066aa5ad0376a629607fda11a6cc24571a57ba2",
+  "artifacts/selections_v2/V2B_d_p2_s15.json": "ce56b020ada2bd315c38dbcc94c3a10ac4e889f86b0c8233f6fa3f1f27217fdf",
+  "artifacts/selections_v2/V2B_d_p2_s16.json": "5166dff0aa6e74de83dd1d2ac965697fb0a3d951a6ed4523a2ed6984a21ed641",
+  "artifacts/selections_v2/V2B_d_p2_s17.json": "d8e3586d841e512680d3e5e0ebb010bc4c208c075292384140f425035a6598a1",
+  "artifacts/selections_v2/V2B_d_p2_s18.json": "498a5b3b7c372b3c4723ef75edd2a75d05986289f5068e5dd86490dae0c37b57",
+  "artifacts/selections_v2/V2B_d_p2_s19.json": "39a4e8617d95053a63acde0d1a74c5beab82fea379c097d1f8e3b3ba1a731134",
+  "artifacts/selections_v2/V2B_d_p2_s20.json": "f5c44fb709bbd094ff51c5b23ae266173ccbda528df7729a9f86dbc826020659",
+  "artifacts/selections_v2/V2B_d_p2_s21.json": "ed3759ce60d3998322e8244256da53cd7b4e1e50a42194884d97e2b492d7f695",
+  "artifacts/selections_v2/V2B_d_p2_s22.json": "08e193a0e2b4a16df5778bd802aa710f8818e721ca9e8e4c9f04c793762478af",
+  "artifacts/selections_v2/V2B_d_p2_s23.json": "70438f2030fea0509b6fbf3f17e976d36119f2530020426576d8a0fcbc07dae6",
+  "artifacts/selections_v2/V2B_d_p2_s24.json": "f38bbd4c46b62b631bc5af3ad8f57c2010cfb6d639afdabbb1049bbe867a925a",
+  "artifacts/selections_v2/V2B_d_p2_s25.json": "000c9dbe0f98da0e1162fde004e635fa12413f78d9b4b41c5d270b83c0ba09f6",
+  "artifacts/selections_v2/V2B_d_p2_s26.json": "c95bccc05d3753295e7d2f97aabd503755091f33339ca3d2cf3eed6712c87b85",
+  "artifacts/selections_v2/V2B_d_p2_s27.json": "5d25441d2335a7c6d7c46052f76a103cdf869c8268f3f82a81daa2bd561c5d84",
+  "artifacts/selections_v2/V2B_d_p2_s28.json": "18326b62ec7d4ca65cada0fe3b96f4b1d28c27c9aa4a0197baa02819fdcaa3ba",
+  "artifacts/selections_v2/V2B_d_p2_s29.json": "283c942d6798e4504c5a0237a1778f29feb4e6a8626b75165408ccdd1351e24e"
+ },
+ "n_input": 35,
+ "n_kept": 12,
+ "kept": [
+  {
+   "run_id": "V2B_d_p2_s24",
+   "seed": 24,
+   "candidate_id": "a99c91c07c9d-neg",
+   "score": 0.9073348272529604,
+   "sign": -1,
+   "template": "rank(neg(add($F1, $F2)))",
+   "adopted_exprs": [
+    "rank(neg(add(revenue_q_yoy, operating_income_q_yoy)))",
+    "rank(neg(add(assets_yoy, net_income_q_yoy)))",
+    "rank(neg(add(assets_yoy, operating_income_q_yoy)))",
+    "rank(neg(add(net_income_q_yoy, operating_income_q_yoy)))",
+    "rank(neg(add(operating_income_q_yoy, revenue_q_yoy)))"
+   ],
+   "max_corr_kept": null
+  },
+  {
+   "run_id": "V2B_d_p2_s15",
+   "seed": 15,
+   "candidate_id": "826d10c708a0",
+   "score": 0.8400889770333337,
+   "sign": 1,
+   "template": "mul(rank(sub($F1, $F2)), rank(div($F3, $F4)))",
+   "adopted_exprs": [
+    "mul(rank(sub(operating_income_q_yoy, revenue_q_yoy)), rank(div(operating_income_ttm, market_cap)))",
+    "mul(rank(sub(operating_income_q_yoy, revenue_q_yoy)), rank(div(cfo_ttm, market_cap)))",
+    "mul(rank(sub(operating_income_q_yoy, assets_yoy)), rank(div(net_income_ttm, market_cap)))",
+    "mul(rank(sub(equity_yoy, assets_yoy)), rank(div(gross_profit_ttm, market_cap)))",
+    "mul(rank(sub(net_income_q_yoy, assets_yoy)), rank(div(operating_income_ttm, market_cap)))"
+   ],
+   "max_corr_kept": 0.6101929643088411
+  },
+  {
+   "run_id": "V2B_d_p2_s14",
+   "seed": 14,
+   "candidate_id": "ddac7a56436e",
+   "score": 0.6094410924325129,
+   "sign": 1,
+   "template": "mul(ts_pct(div($F1, $F2), $W1), rank($F3))",
+   "adopted_exprs": [
+    "mul(ts_pct(div(operating_income_ttm, assets), 120), rank(revenue_q_yoy))",
+    "mul(ts_pct(div(operating_income_ttm, ppe), 250), rank(net_income_q_yoy))",
+    "mul(ts_pct(div(operating_income_ttm, market_cap), 120), rank(operating_income_q_yoy))",
+    "mul(ts_pct(div(revenue_ttm, liabilities), 120), rank(net_income_q_yoy))"
+   ],
+   "max_corr_kept": 0.5825524033493267
+  },
+  {
+   "run_id": "V2B_d_p2_s26",
+   "seed": 26,
+   "candidate_id": "34453df10170",
+   "score": 0.5705068675023308,
+   "sign": 1,
+   "template": "add(rank(div(sub($F1, $F2), $F3)), rank($F4))",
+   "adopted_exprs": [
+    "add(rank(div(sub(operating_income_ttm, sga_ttm), assets)), rank(revenue_q_yoy))",
+    "add(rank(div(sub(operating_income_ttm, sga_ttm), ppe)), rank(net_income_q_yoy))",
+    "add(rank(div(sub(operating_income_ttm, sga_ttm), receivables)), rank(operating_income_q_yoy))"
+   ],
+   "max_corr_kept": 0.6959554904058197
+  },
+  {
+   "run_id": "V2B_d_p2_s13",
+   "seed": 13,
+   "candidate_id": "84aa8df82aa8",
+   "score": 0.5440672004516048,
+   "sign": 1,
+   "template": "mul(rank(div($F1, $F2)), rank($F3))",
+   "adopted_exprs": [
+    "mul(rank(div(operating_income_ttm, assets)), rank(revenue_q_yoy))",
+    "mul(rank(div(net_income_ttm, assets)), rank(revenue_q_yoy))",
+    "mul(rank(div(gross_profit_ttm, equity)), rank(net_income_q_yoy))",
+    "mul(rank(div(net_income_ttm, assets)), rank(assets_yoy))",
+    "mul(rank(div(cfo_ttm, equity)), rank(assets_yoy))"
+   ],
+   "max_corr_kept": 0.6572189588201274
+  },
+  {
+   "run_id": "V2B_d_p2_s25",
+   "seed": 25,
+   "candidate_id": "8d3f28f638e1",
+   "score": 0.457204687317757,
+   "sign": 1,
+   "template": "add(ts_zscore(div($F1, $F2), $W1), rank($F3))",
+   "adopted_exprs": [
+    "add(ts_zscore(div(operating_income_ttm, market_cap), 120), rank(revenue_q_yoy))",
+    "add(ts_zscore(div(net_income_ttm, market_cap), 120), rank(equity_yoy))",
+    "add(ts_zscore(div(operating_income_ttm, market_cap), 250), rank(net_income_q_yoy))",
+    "add(ts_zscore(div(operating_income_ttm, market_cap), 120), rank(net_income_q_yoy))"
+   ],
+   "max_corr_kept": 0.6898697735636377
+  },
+  {
+   "run_id": "V2B_d_p2_s13",
+   "seed": 13,
+   "candidate_id": "fd9d1c2e769b",
+   "score": 0.30678357288739433,
+   "sign": 1,
+   "template": "mul(sub(rank($F1), rank($F2)), rank($F3))",
+   "adopted_exprs": [
+    "mul(sub(rank(operating_income_ttm), rank(assets)), rank(revenue_q_yoy))",
+    "mul(sub(rank(operating_income_ttm), rank(assets)), rank(assets_yoy))",
+    "mul(sub(rank(operating_income_ttm), rank(equity)), rank(net_income_q_yoy))"
+   ],
+   "max_corr_kept": 0.5518731967344045
+  },
+  {
+   "run_id": "V2B_d_p2_s14",
+   "seed": 14,
+   "candidate_id": "fc89c0d3b3df",
+   "score": 0.13618846976716464,
+   "sign": 1,
+   "template": "mul(ts_rank($F1, $W1), rank(div($F2, $F3)))",
+   "adopted_exprs": [
+    "mul(ts_rank(revenue_q_yoy, 120), rank(div(cfo_ttm, assets)))",
+    "mul(ts_rank(revenue_q_yoy, 250), rank(div(dividends_paid_ttm, liabilities)))",
+    "mul(ts_rank(equity_yoy, 250), rank(div(cfo_ttm, assets)))",
+    "mul(ts_rank(equity_yoy, 250), rank(div(dividends_paid_ttm, receivables)))"
+   ],
+   "max_corr_kept": 0.5361388114232329
+  },
+  {
+   "run_id": "V2B_d_p2_s12",
+   "seed": 12,
+   "candidate_id": "03f68e178c83-neg",
+   "score": 0.13245005275691138,
+   "sign": -1,
+   "template": "mul(rank($F1), zscore(div($F3, $F2)))",
+   "adopted_exprs": [
+    "mul(rank(revenue_q_yoy), zscore(div(assets, liabilities)))",
+    "mul(rank(net_income_q_yoy), zscore(div(assets, liabilities)))",
+    "mul(rank(operating_income_q_yoy), zscore(div(assets, liabilities)))"
+   ],
+   "max_corr_kept": 0.36903381551724457
+  },
+  {
+   "run_id": "V2B_d_p2_s17",
+   "seed": 17,
+   "candidate_id": "308bcc28350f",
+   "score": 0.09220533322283148,
+   "sign": 1,
+   "template": "add(rank(div($F1, $F2)), neg(rank($F3)))",
+   "adopted_exprs": [
+    "add(rank(div(net_income_ttm, market_cap)), neg(rank(close_raw)))",
+    "add(rank(div(cfo_ttm, market_cap)), neg(rank(trading_value)))",
+    "add(rank(div(operating_income_ttm, market_cap)), neg(rank(close_raw)))",
+    "add(rank(div(operating_income_ttm, market_cap)), neg(rank(trading_value)))"
+   ],
+   "max_corr_kept": 0.5392203090210373
+  },
+  {
+   "run_id": "V2B_d_p2_s13",
+   "seed": 13,
+   "candidate_id": "4c940f366858",
+   "score": 0.08308612617050326,
+   "sign": 1,
+   "template": "mul(ts_zscore(div($F1, $F2), $W1), rank($F3))",
+   "adopted_exprs": [
+    "mul(ts_zscore(div(operating_income_ttm, assets), 120), rank(revenue_q_yoy))",
+    "mul(ts_zscore(div(net_income_ttm, assets), 120), rank(operating_income_q_yoy))",
+    "mul(ts_zscore(div(gross_profit_ttm, assets), 120), rank(assets_yoy))"
+   ],
+   "max_corr_kept": 0.6572234589539012
+  },
+  {
+   "run_id": "V2B_d_p2_s18",
+   "seed": 18,
+   "candidate_id": "625214307c12",
+   "score": 0.07514088845178479,
+   "sign": 1,
+   "template": "rank(add(ts_rank(div($F1, $F2), $W1), zscore(div($F3, $F4))))",
+   "adopted_exprs": [
+    "rank(add(ts_rank(div(operating_income_ttm, liabilities), 250), zscore(div(cfo_ttm, equity))))",
+    "rank(add(ts_rank(div(net_income_ttm, equity), 250), zscore(div(cfo_ttm, assets))))",
+    "rank(add(ts_rank(div(operating_income_ttm, assets), 120), zscore(div(cfo_ttm, assets))))"
+   ],
+   "max_corr_kept": 0.6627721899471649
+  }
+ ],
+ "dropped": [
+  {
+   "run_id": "V2B_d_p2_s27",
+   "seed": 27,
+   "candidate_id": "77b8aaa22e35",
+   "score": 0.8159382667444036,
+   "sign": 1,
+   "template": "mul(rank(div($F1, $F2)), rank($F3))",
+   "adopted_exprs": [
+    "mul(rank(div(cfo_ttm, market_cap)), rank(revenue_q_yoy))",
+    "mul(rank(div(operating_income_ttm, market_cap)), rank(revenue_q_yoy))",
+    "mul(rank(div(net_income_ttm, market_cap)), rank(net_income_q_yoy))",
+    "mul(rank(div(cfo_ttm, market_cap)), rank(net_income_q_yoy))",
+    "mul(rank(div(net_income_ttm, market_cap)), rank(operating_income_q_yoy))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s15",
+    "826d10c708a0"
+   ],
+   "corr": 0.8782806031177786
+  },
+  {
+   "run_id": "V2B_d_p2_s11",
+   "seed": 11,
+   "candidate_id": "f3377dafbae4",
+   "score": 0.710061858153284,
+   "sign": 1,
+   "template": "rank(add($F1, div($F2, $F3)))",
+   "adopted_exprs": [
+    "rank(add(net_income_q_yoy, div(cfo_ttm, assets)))",
+    "rank(add(operating_income_q_yoy, div(cfo_ttm, assets)))",
+    "rank(add(net_income_q_yoy, div(cfo_ttm, equity)))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s24",
+    "a99c91c07c9d-neg"
+   ],
+   "corr": 0.9326634826114917
+  },
+  {
+   "run_id": "V2B_d_p2_s15",
+   "seed": 15,
+   "candidate_id": "984901df76a5",
+   "score": 0.6421689397505845,
+   "sign": 1,
+   "template": "mul(rank(ts_rank(div($F1, $F2), $W1)), rank($F3))",
+   "adopted_exprs": [
+    "mul(rank(ts_rank(div(operating_income_ttm, market_cap), 120)), rank(revenue_q_yoy))",
+    "mul(rank(ts_rank(div(gross_profit_ttm, market_cap), 120)), rank(net_income_q_yoy))",
+    "mul(rank(ts_rank(div(operating_income_ttm, market_cap), 250)), rank(operating_income_q_yoy))",
+    "mul(rank(ts_rank(div(net_income_ttm, market_cap), 250)), rank(net_income_q_yoy))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s24",
+    "a99c91c07c9d-neg"
+   ],
+   "corr": 0.8240011292977122
+  },
+  {
+   "run_id": "V2B_d_p2_s23",
+   "seed": 23,
+   "candidate_id": "dcb0670ba106",
+   "score": 0.5704186308260444,
+   "sign": 1,
+   "template": "zscore(add(sub(ts_pct($F1, $W1), ts_pct($F2, $W1)), $F3))",
+   "adopted_exprs": [
+    "zscore(add(sub(ts_pct(operating_income_ttm, 120), ts_pct(assets, 120)), revenue_q_yoy))",
+    "zscore(add(sub(ts_pct(operating_income_ttm, 250), ts_pct(equity, 250)), equity_yoy))",
+    "zscore(add(sub(ts_pct(net_income_ttm, 250), ts_pct(equity, 250)), operating_income_q_yoy))",
+    "zscore(add(sub(ts_pct(net_income_ttm, 250), ts_pct(assets, 250)), net_income_q_yoy))",
+    "zscore(add(sub(ts_pct(gross_profit_ttm, 250), ts_pct(revenue_ttm, 250)), operating_income_q_yoy))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s24",
+    "a99c91c07c9d-neg"
+   ],
+   "corr": 0.8300321936663841
+  },
+  {
+   "run_id": "V2B_d_p2_s22",
+   "seed": 22,
+   "candidate_id": "7428b627186e",
+   "score": 0.56518827083272,
+   "sign": 1,
+   "template": "mul(rank(ts_delta(div($F1, $F2), $W1)), rank($F3))",
+   "adopted_exprs": [
+    "mul(rank(ts_delta(div(operating_income_ttm, assets), 120)), rank(revenue_q_yoy))",
+    "mul(rank(ts_delta(div(revenue_ttm, equity), 60)), rank(net_income_q_yoy))",
+    "mul(rank(ts_delta(div(net_income_ttm, assets), 60)), rank(operating_income_q_yoy))",
+    "mul(rank(ts_delta(div(revenue_ttm, assets), 60)), rank(revenue_q_yoy))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s24",
+    "a99c91c07c9d-neg"
+   ],
+   "corr": 0.8239598221802292
+  },
+  {
+   "run_id": "V2B_d_p2_s17",
+   "seed": 17,
+   "candidate_id": "2103a6e00b80",
+   "score": 0.5512878725584809,
+   "sign": 1,
+   "template": "add(rank(div($F1, $F2)), ts_zscore(div($F1, $F2), $W1))",
+   "adopted_exprs": [
+    "add(rank(div(operating_income_ttm, market_cap)), ts_zscore(div(operating_income_ttm, market_cap), 120))",
+    "add(rank(div(net_income_ttm, equity)), ts_zscore(div(net_income_ttm, equity), 250))",
+    "add(rank(div(net_income_ttm, assets)), ts_zscore(div(net_income_ttm, assets), 120))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s24",
+    "a99c91c07c9d-neg"
+   ],
+   "corr": 0.7472412472686126
+  },
+  {
+   "run_id": "V2B_d_p2_s17",
+   "seed": 17,
+   "candidate_id": "4225e8a21ca2",
+   "score": 0.5210843778217327,
+   "sign": 1,
+   "template": "add(rank(div($F1, $F2)), rank($F3))",
+   "adopted_exprs": [
+    "add(rank(div(operating_income_ttm, assets)), rank(revenue_q_yoy))",
+    "add(rank(div(cfo_ttm, assets)), rank(net_income_q_yoy))",
+    "add(rank(div(net_income_ttm, assets)), rank(net_income_q_yoy))",
+    "add(rank(div(gross_profit_ttm, assets)), rank(revenue_q_yoy))",
+    "add(rank(div(net_income_ttm, assets)), rank(assets_yoy))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s13",
+    "84aa8df82aa8"
+   ],
+   "corr": 0.9442209929115927
+  },
+  {
+   "run_id": "V2B_d_p2_s29",
+   "seed": 29,
+   "candidate_id": "513a4062fdfd",
+   "score": 0.5056733034850625,
+   "sign": 1,
+   "template": "add(rank(div($F1, $F2)), rank($F3))",
+   "adopted_exprs": [
+    "add(rank(div(cfo_ttm, assets)), rank(revenue_q_yoy))",
+    "add(rank(div(cfo_ttm, revenue_ttm)), rank(net_income_q_yoy))",
+    "add(rank(div(net_income_ttm, equity)), rank(net_income_q_yoy))",
+    "add(rank(div(cfo_ttm, equity)), rank(net_income_q_yoy))",
+    "add(rank(div(cfo_ttm, assets)), rank(operating_income_q_yoy))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s13",
+    "84aa8df82aa8"
+   ],
+   "corr": 0.7788680865384547
+  },
+  {
+   "run_id": "V2B_d_p2_s25",
+   "seed": 25,
+   "candidate_id": "91ae1f62b0a9",
+   "score": 0.4686630015787214,
+   "sign": 1,
+   "template": "add(rank(ts_mean(div($F1, $F2), $W1)), rank($F3))",
+   "adopted_exprs": [
+    "add(rank(ts_mean(div(operating_income_ttm, assets), 120)), rank(revenue_q_yoy))",
+    "add(rank(ts_mean(div(operating_income_ttm, equity), 120)), rank(revenue_q_yoy))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s13",
+    "84aa8df82aa8"
+   ],
+   "corr": 0.8622288097641729
+  },
+  {
+   "run_id": "V2B_d_p2_s14",
+   "seed": 14,
+   "candidate_id": "308ef1a1278b",
+   "score": 0.4654899466538127,
+   "sign": 1,
+   "template": "add(rank($F1), rank(div($F2, $F3)))",
+   "adopted_exprs": [
+    "add(rank(revenue_q_yoy), rank(div(operating_income_ttm, assets)))",
+    "add(rank(operating_income_q_yoy), rank(div(operating_income_ttm, cash)))",
+    "add(rank(operating_income_q_yoy), rank(div(revenue_ttm, liabilities)))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s13",
+    "84aa8df82aa8"
+   ],
+   "corr": 0.7972358473381803
+  },
+  {
+   "run_id": "V2B_d_p2_s27",
+   "seed": 27,
+   "candidate_id": "f0b2d0c169b6",
+   "score": 0.45995384969559777,
+   "sign": 1,
+   "template": "mul(rank($F1), rank(ts_delta($F2, $W1)))",
+   "adopted_exprs": [
+    "mul(rank(revenue_q_yoy), rank(ts_delta(operating_income_ttm, 120)))",
+    "mul(rank(revenue_q_yoy), rank(ts_delta(net_income_ttm, 250)))",
+    "mul(rank(net_income_q_yoy), rank(ts_delta(net_income_ttm, 250)))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s24",
+    "a99c91c07c9d-neg"
+   ],
+   "corr": 0.7425294283214863
+  },
+  {
+   "run_id": "V2B_d_p2_s11",
+   "seed": 11,
+   "candidate_id": "6d3fcf3233d0",
+   "score": 0.38172170338763844,
+   "sign": 1,
+   "template": "rank(div(ts_delta($F1, $W1), $F2))",
+   "adopted_exprs": [
+    "rank(div(ts_delta(operating_income_ttm, 120), assets))",
+    "rank(div(ts_delta(operating_income_ttm, 250), assets))",
+    "rank(div(ts_delta(gross_profit_ttm, 250), market_cap))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s14",
+    "ddac7a56436e"
+   ],
+   "corr": 0.778948090625584
+  },
+  {
+   "run_id": "V2B_d_p2_s23",
+   "seed": 23,
+   "candidate_id": "1c55b5afb38e",
+   "score": 0.37572124013940655,
+   "sign": 1,
+   "template": "rank(add(rank(div($F1, $F2)), rank(ts_zscore($F3, $W1))))",
+   "adopted_exprs": [
+    "rank(add(rank(div(operating_income_ttm, assets)), rank(ts_zscore(revenue_q_yoy, 120))))",
+    "rank(add(rank(div(cfo_ttm, equity)), rank(ts_zscore(net_income_q_yoy, 250))))",
+    "rank(add(rank(div(gross_profit_ttm, assets)), rank(ts_zscore(operating_income_q_yoy, 250))))",
+    "rank(add(rank(div(operating_income_ttm, revenue_ttm)), rank(ts_zscore(equity_yoy, 250))))",
+    "rank(add(rank(div(operating_income_ttm, assets)), rank(ts_zscore(net_income_q_yoy, 250))))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s13",
+    "84aa8df82aa8"
+   ],
+   "corr": 0.7447889654154947
+  },
+  {
+   "run_id": "V2B_d_p2_s20",
+   "seed": 20,
+   "candidate_id": "b8e14289da5c",
+   "score": 0.37100771715752157,
+   "sign": 1,
+   "template": "add(zscore(div($F1, $F2)), rank($F3))",
+   "adopted_exprs": [
+    "add(zscore(div(operating_income_ttm, assets)), rank(revenue_q_yoy))",
+    "add(zscore(div(net_income_ttm, equity)), rank(net_income_q_yoy))",
+    "add(zscore(div(net_income_ttm, assets)), rank(net_income_q_yoy))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s13",
+    "84aa8df82aa8"
+   ],
+   "corr": 0.8245382342767397
+  },
+  {
+   "run_id": "V2B_d_p2_s11",
+   "seed": 11,
+   "candidate_id": "1a26c2d7821c",
+   "score": 0.31640655058911804,
+   "sign": 1,
+   "template": "add(zscore(ts_mean(div($F1, $F2), $W1)), zscore(ts_zscore(div($F3, $F2), $W2)))",
+   "adopted_exprs": [
+    "add(zscore(ts_mean(div(operating_income_ttm, market_cap), 120)), zscore(ts_zscore(div(net_income_ttm, market_cap), 120)))",
+    "add(zscore(ts_mean(div(gross_profit_ttm, market_cap), 60)), zscore(ts_zscore(div(operating_income_ttm, market_cap), 250)))",
+    "add(zscore(ts_mean(div(net_income_ttm, market_cap), 250)), zscore(ts_zscore(div(operating_income_ttm, market_cap), 250)))",
+    "add(zscore(ts_mean(div(net_income_ttm, equity), 250)), zscore(ts_zscore(div(operating_income_ttm, equity), 250)))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s25",
+    "8d3f28f638e1"
+   ],
+   "corr": 0.8850128587620452
+  },
+  {
+   "run_id": "V2B_d_p2_s21",
+   "seed": 21,
+   "candidate_id": "a1f86f9931be",
+   "score": 0.2871477718174905,
+   "sign": 1,
+   "template": "mul(ts_zscore(div($F1, $F2), $W1), rank($F3))",
+   "adopted_exprs": [
+    "mul(ts_zscore(div(operating_income_ttm, market_cap), 120), rank(revenue_q_yoy))",
+    "mul(ts_zscore(div(operating_income_ttm, assets), 120), rank(revenue_q_yoy))",
+    "mul(ts_zscore(div(gross_profit_ttm, equity), 250), rank(equity_yoy))",
+    "mul(ts_zscore(div(net_income_ttm, assets), 120), rank(revenue_q_yoy))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s25",
+    "8d3f28f638e1"
+   ],
+   "corr": 0.7348705904895103
+  },
+  {
+   "run_id": "V2B_d_p2_s22",
+   "seed": 22,
+   "candidate_id": "bd609170f137-neg",
+   "score": 0.262179739770778,
+   "sign": -1,
+   "template": "mul(ts_rank($F1, $W1), neg(ts_rank($F2, $W2)))",
+   "adopted_exprs": [
+    "mul(ts_rank(operating_income_ttm, 120), neg(ts_rank(sga_ttm, 120)))",
+    "mul(ts_rank(net_income_ttm, 250), neg(ts_rank(liabilities, 60)))",
+    "mul(ts_rank(operating_income_ttm, 120), neg(ts_rank(current_liabilities, 250)))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s24",
+    "a99c91c07c9d-neg"
+   ],
+   "corr": 0.7010856633731005
+  },
+  {
+   "run_id": "V2B_d_p2_s20",
+   "seed": 20,
+   "candidate_id": "d75f6bb625fe",
+   "score": 0.2376430835734027,
+   "sign": 1,
+   "template": "add(rank(ts_zscore(div($F1, $F2), $W1)), rank($F3))",
+   "adopted_exprs": [
+    "add(rank(ts_zscore(div(net_income_ttm, equity), 250)), rank(net_income_q_yoy))",
+    "add(rank(ts_zscore(div(cfo_ttm, assets), 120)), rank(net_income_q_yoy))",
+    "add(rank(ts_zscore(div(cfo_ttm, equity), 120)), rank(net_income_q_yoy))",
+    "add(rank(ts_zscore(div(operating_income_ttm, equity), 250)), rank(net_income_q_yoy))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s24",
+    "a99c91c07c9d-neg"
+   ],
+   "corr": 0.7984626673630831
+  },
+  {
+   "run_id": "V2B_d_p2_s19",
+   "seed": 19,
+   "candidate_id": "89c26d975fa7",
+   "score": 0.18399344894922534,
+   "sign": 1,
+   "template": "ts_delta(div($F1, $F2), $W1)",
+   "adopted_exprs": [
+    "ts_delta(div(operating_income_ttm, assets), 120)",
+    "ts_delta(div(operating_income_ttm, equity), 120)",
+    "ts_delta(div(gross_profit_ttm, assets), 120)"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s14",
+    "ddac7a56436e"
+   ],
+   "corr": 0.8131485721185566
+  },
+  {
+   "run_id": "V2B_d_p2_s21",
+   "seed": 21,
+   "candidate_id": "614bb98d2785",
+   "score": 0.18399344894922534,
+   "sign": 1,
+   "template": "rank(ts_delta(div($F1, $F2), $W1))",
+   "adopted_exprs": [
+    "rank(ts_delta(div(operating_income_ttm, assets), 120))",
+    "rank(ts_delta(div(gross_profit_ttm, assets), 120))",
+    "rank(ts_delta(div(gross_profit_ttm, assets), 250))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s14",
+    "ddac7a56436e"
+   ],
+   "corr": 0.8016588410293868
+  },
+  {
+   "run_id": "V2B_d_p2_s10",
+   "seed": 10,
+   "candidate_id": "212dafe0168c",
+   "score": 0.183723400341954,
+   "sign": 1,
+   "template": "rank(div(ts_delta($F1, $W1), $F2))",
+   "adopted_exprs": [
+    "rank(div(ts_delta(operating_income_ttm, 120), assets))",
+    "rank(div(ts_delta(operating_income_ttm, 250), market_cap))",
+    "rank(div(ts_delta(operating_income_ttm, 250), equity))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s14",
+    "ddac7a56436e"
+   ],
+   "corr": 0.7907549014061318
+  },
+  {
+   "run_id": "V2B_d_p2_s29",
+   "seed": 29,
+   "candidate_id": "7461bd6b3cce",
+   "score": 0.12346964584867419,
+   "sign": 1,
+   "template": "rank(div(ts_delta(div($F1, $F2), $W1), ts_std(div($F1, $F2), $W2)))",
+   "adopted_exprs": [
+    "rank(div(ts_delta(div(operating_income_ttm, assets), 120), ts_std(div(operating_income_ttm, assets), 120)))",
+    "rank(div(ts_delta(div(gross_profit_ttm, assets), 250), ts_std(div(gross_profit_ttm, assets), 250)))",
+    "rank(div(ts_delta(div(net_income_ttm, equity), 250), ts_std(div(net_income_ttm, equity), 250)))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s14",
+    "ddac7a56436e"
+   ],
+   "corr": 0.7583288637693338
+  },
+  {
+   "run_id": "V2B_d_p2_s27",
+   "seed": 27,
+   "candidate_id": "bde6c50e1794",
+   "score": 0.08237489610424409,
+   "sign": 1,
+   "template": "mul(ts_zscore(div($F1, $F2), $W1), rank($F3))",
+   "adopted_exprs": [
+    "mul(ts_zscore(div(operating_income_ttm, assets), 120), rank(revenue_q_yoy))",
+    "mul(ts_zscore(div(gross_profit_ttm, assets), 120), rank(operating_income_q_yoy))",
+    "mul(ts_zscore(div(net_income_ttm, assets), 60), rank(net_income_q_yoy))",
+    "mul(ts_zscore(div(gross_profit_ttm, assets), 250), rank(net_income_q_yoy))"
+   ],
+   "dup_of": [
+    "V2B_d_p2_s13",
+    "4c940f366858"
+   ],
+   "corr": 0.912438018080026
+  }
+ ],
+ "panel": {
+  "meta_sha256": "6f62421830cd197e356432baf7241902c02a5e6286d57546eaf20367a22b3777",
+  "built_at": "2026-11-30T20:26:37",
+  "start": "2010-01-04",
+  "end": "2026-11-27",
+  "shape": [
+   4161,
+   3709
+  ],
+  "inputs": {
+   "clean/prices": {
+    "files": 17,
+    "bytes": 281669089,
+    "mtime": "2026-11-30T20:20:12"
+   },
+   "clean/share_info": {
+    "files": 17,
+    "bytes": 60503665,
+    "mtime": "2026-11-30T20:20:18"
+   },
+   "clean/adj_factors.parquet": {
+    "files": 1,
+    "bytes": 11371775,
+    "mtime": "2026-11-30T20:20:46"
+   },
+   "fields/fundamental_events.parquet": {
+    "files": 1,
+    "bytes": 54353981,
+    "mtime": "2026-11-30T20:26:11"
+   }
+  }
+ },
+ "git": {
+  "commit": "1871c16734b4b7ae078e60422dd7e3e45bf6afba",
+  "code_dirty": false
+ }
+}
