@@ -128,7 +128,8 @@
 - **두 트랙을 함께 기록한다.** 트랙 A = 동결 후보 12개 (위 운영 결정 그대로, `artifacts/forward/{신호일}.json`).
   트랙 B = 발굴 풀 (`artifacts/forward/pool_B.json`, 기록 `artifacts/forward/B/{신호일}.json`). 운영 결정 1·2(기록 유효 조건,
   판정 기준, 계산 세부 2-1)는 두 트랙에 똑같이 적용한다. 트랙 B 풀은 동결 후보 12개로 시작한다.
-- **발굴 배치** `python -m hte.run.discover run` (설정 `config/discovery.yaml`): 월 1회. 기준일 = 패널 마지막 날,
+- **발굴 배치** `python -m hte.run.discover run` (설정 `config/discovery.yaml`): 월 1회, 작업 스케줄러
+  `TemplateEvolution-Discover-Monthly` 매월 첫째 토요일 10:00 (다음 날 주간 기록부터 반영). 2026-11-30 축소 리허설 통과. 기준일 = 패널 마지막 날,
   이동 구간 검증 2년·학습 6년·준비 2년. 그 구간으로 대조군(템플릿 500개)을 새로 만들고 V2B_d 탐색 4개 → protocol_v2 선택 규칙.
 - **편입**: 선택 후보를 점수순으로, 풀과 배치 구간 학습+검증 신호 순위 상관 |ρ| ≥ 0.7이면 넣지 않는다.
   **제거**: 풀이 30개를 넘으면 편입이 오래된 것부터 (같으면 점수 낮은 것부터).
