@@ -1,6 +1,6 @@
 """v2 셋째 단계 사후 점검: V2BL_d의 우위가 국소 변이가 작동하기 전(초기화 라운드, 두 판의 코드가 같다)에 이미 있었는가."""
 import json,pandas as pd,numpy as np
-R="C:/Hypothesis-Template Evolutionary Agent/artifacts/"
+R=__import__("pathlib").Path(__file__).resolve().parents[1].as_posix() + "/artifacts/"
 rows=[]
 for m in ("V2B","V2BL"):
   for s in range(10,20):

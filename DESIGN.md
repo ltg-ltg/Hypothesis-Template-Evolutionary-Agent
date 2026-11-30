@@ -1,4 +1,8 @@
-# LLM 가설→템플릿 진화 에이전트 설계서
+# Template Evolution Agent 설계서 (초기 설계: LLM 가설→템플릿 진화)
+
+> 2026-11-30: 프로젝트 이름을 Hypothesis-Template Evolutionary Agent에서 **Template Evolution Agent**로 바꿨다.
+> 아래는 가설 단계를 둔 초기 설계 기록이다. 실험 결과 가설 단계는 도움이 되지 않았고(`docs/test_results.md`),
+> 최종 채택 방식은 가설 없이 템플릿을 직접 제안하는 V2B_d다 (`docs/final_v2b_d.md`, `config/final.yaml`).
 
 ## 목적과 범위
 

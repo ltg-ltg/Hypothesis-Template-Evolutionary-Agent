@@ -1,5 +1,5 @@
 import json,collections,numpy as np,pandas as pd
-R="C:/Hypothesis-Template Evolutionary Agent/artifacts/"
+R=__import__("pathlib").Path(__file__).resolve().parents[1].as_posix() + "/artifacts/"
 sel={}
 for m in ("V2B","V2BS"):
     for s in range(10,15):

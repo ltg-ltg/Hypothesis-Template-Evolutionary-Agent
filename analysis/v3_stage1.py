@@ -1,7 +1,7 @@
 """v3 첫 단계 판정: V3BC_d − V2B_d (시드 10~19, 짝지음). docs/protocol_v3.md §2·§3."""
 import json, warnings
 import numpy as np, pandas as pd
-R = "C:/Hypothesis-Template Evolutionary Agent/"
+R = __import__("pathlib").Path(__file__).resolve().parents[1].as_posix() + "/"
 A = R + "artifacts/"
 base = json.load(open(R + "analysis/out/pool_V2B_d.json", encoding="utf-8"))
 trt = json.load(open(R + "analysis/out/pool_V3BC_d.json", encoding="utf-8"))

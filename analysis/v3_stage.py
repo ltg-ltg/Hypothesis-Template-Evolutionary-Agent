@@ -2,7 +2,7 @@
 import json, sys, warnings
 M = sys.argv[1] if len(sys.argv) > 1 else "V3BC_d"
 import numpy as np, pandas as pd
-R = "C:/Hypothesis-Template Evolutionary Agent/"
+R = __import__("pathlib").Path(__file__).resolve().parents[1].as_posix() + "/"
 A = R + "artifacts/"
 base = json.load(open(R + "analysis/out/pool_V2B_d.json", encoding="utf-8"))
 trt = json.load(open(R + f"analysis/out/pool_{M}.json", encoding="utf-8"))
