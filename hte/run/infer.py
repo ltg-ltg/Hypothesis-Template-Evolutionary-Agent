@@ -217,11 +217,21 @@ def check_signal_date(dates: pd.DatetimeIndex, d: pd.Timestamp, cal: dict[str, b
             continue
         if day > d and now.date() <= day.date():
             problems.append(f"{day.date()}가 아직 끝나지 않았다: 그 주의 마지막 거래일을 알 수 없다")
+        elif cal.get(key) is True:
+            problems.append(f"{day.date()}는 KRX 달력에서 거래일인데 패널에 없다 (패널 재빌드 필요)")
+        elif key in confirmed_holidays:
+            continue                                   # 사람이 확인한 휴장일 (달력 확정 전이어도 된다)
         elif cal.get(key) is not False:
             problems.append(f"{day.date()}(평일)가 패널에 없고 KRX 달력에서 휴장으로 확인되지 않았다 (수집 누락?)")
-        elif key not in confirmed_holidays:
-            problems.append(f"{day.date()}가 휴장으로 적혀 있다. 실제 휴장이면 --confirm-holiday {key}")
+        else:
+            problems.append(f"{day.date()}가 휴장으로 적혀 있다. 실제 휴장이면 config/krx_holidays.yaml에 넣거나 "
+                            f"--confirm-holiday {key}")
     return problems
+
+
+def confirmed_holidays(extra=()) -> set[str]:
+    """config/krx_holidays.yaml의 확인된 휴장일 + 명령줄로 준 날."""
+    return {str(x) for x in (load_yaml("krx_holidays.yaml").get("confirmed") or [])} | {str(x) for x in extra}
 
 
 def entry_deadline(signal_date: pd.Timestamp, cal: dict[str, bool]) -> tuple[pd.Timestamp, datetime]:
@@ -347,7 +357,7 @@ def main() -> None:
         print(write_record(rec))
         return
     try:
-        rec = compute(args.date, set(args.confirm_holiday), now)
+        rec = compute(args.date, confirmed_holidays(args.confirm_holiday), now)
     except SignalDateError as e:
         print("신호를 낼 수 없다:")
         for p in e.problems:

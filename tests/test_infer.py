@@ -72,6 +72,10 @@ def test_signal_date_flags_missing_weekday_and_unconfirmed_holiday():
     # 휴장으로 적혀 있지만 확인 안 함 → 확인 요구
     cal = {"20261127": False}
     assert any("--confirm-holiday 20261127" in p for p in check_signal_date(dates, d, cal, set(), NOW))
+    # 달력 확정 전이어도 사람이 확인한 휴장일이면 통과 (금요일 휴장을 일요일에 점검하는 경우)
+    assert check_signal_date(dates, d, {}, {"20261127"}, NOW) == []
+    # 달력은 거래일인데 패널에 없으면 확인해도 통과하지 않는다
+    assert any("패널 재빌드" in p for p in check_signal_date(dates, d, {"20261127": True}, {"20261127"}, NOW))
     # 확인하면 통과
     assert check_signal_date(dates, d, cal, {"20261127"}, NOW) == []
 
