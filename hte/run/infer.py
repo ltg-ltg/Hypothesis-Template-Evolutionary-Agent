@@ -229,9 +229,20 @@ def check_signal_date(dates: pd.DatetimeIndex, d: pd.Timestamp, cal: dict[str, b
     return problems
 
 
+def library_holidays(start="2010-01-04") -> set[str]:
+    """exchange_calendars XKRX 달력의 평일 휴장일. 2026-11-30 확인: 수집한 KRX 달력과 4,410일 중 4,409일 일치
+    (불일치 2026-07-17 제헌절: 라이브러리가 새 휴장일을 늦게 반영). 그래서 config/krx_holidays.yaml과 합쳐 쓴다."""
+    import exchange_calendars as xc
+    cal = xc.get_calendar("XKRX", start=start)
+    sessions = set(cal.sessions)
+    days = pd.bdate_range(start, cal.last_session)
+    return {d.strftime("%Y%m%d") for d in days if d not in sessions}
+
+
 def confirmed_holidays(extra=()) -> set[str]:
-    """config/krx_holidays.yaml의 확인된 휴장일 + 명령줄로 준 날."""
-    return {str(x) for x in (load_yaml("krx_holidays.yaml").get("confirmed") or [])} | {str(x) for x in extra}
+    """휴장일 = exchange_calendars XKRX ∪ config/krx_holidays.yaml(수동) ∪ 명령줄."""
+    manual = {str(x) for x in (load_yaml("krx_holidays.yaml").get("confirmed") or [])}
+    return library_holidays() | manual | {str(x) for x in extra}
 
 
 def entry_deadline(signal_date: pd.Timestamp, cal: dict[str, bool]) -> tuple[pd.Timestamp, datetime]:

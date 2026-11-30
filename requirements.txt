@@ -6,3 +6,4 @@ python-dotenv
 pytest
 bottleneck
 requests
+exchange_calendars

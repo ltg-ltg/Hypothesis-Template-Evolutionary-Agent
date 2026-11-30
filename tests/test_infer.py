@@ -105,3 +105,9 @@ def test_write_record_is_append_only(tmp_path, monkeypatch):
     infer.write_record({"signal_date": "2026-12-04", "status": "valid"})
     with pytest.raises(SystemExit):
         infer.write_record({"signal_date": "2026-12-04", "status": "late"})
+
+
+def test_confirmed_holidays_combines_library_and_manual():
+    h = infer.confirmed_holidays(["20990101"])
+    assert {"20261225", "20261231", "20260717", "20990101"} <= h        # 라이브러리 + 수동(제헌절) + 명령줄
+    assert "20261204" not in h

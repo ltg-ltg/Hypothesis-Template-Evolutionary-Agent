@@ -103,7 +103,8 @@
      (수집 → 패널 재빌드 → `infer record` → 기록 커밋·푸시). 그 신호일 기록이 이미 있으면 아무것도 하지 않는다.
    - 실패하면 윈도우 알림을 띄우고 기록하지 않는다. 로그 `{data_root}/logs/weekly_{날짜}.log`.
      마감까지 못 고치면 `python -m hte.run.infer missed --date D --reason ...`.
-   - 휴장이 낀 주는 `config/krx_holidays.yaml`에 거래소 공지로 확인한 휴장일을 미리 넣어 둔다. 없으면 그 주 점검에서 멈춘다.
+   - 휴장 확인 = `exchange_calendars` XKRX 달력 ∪ `config/krx_holidays.yaml`(수동 보충). 라이브러리가 새 휴장일을
+     늦게 반영할 수 있어(2026-07-17 누락) 둘 다에 없는 휴장은 점검에서 멈추고 알린다.
    - 리허설 `python -m hte.run.weekly --dry-run`: 2026-11-30 콘솔과 예약 작업 환경(pythonw, 푸시 인증) 모두 통과.
    - 자동 커밋 대상은 `artifacts/forward/`의 새 기록만.
 6. **실제 매매는 이 프로젝트 범위 밖이다.** 전진 기록은 종이 기록(연구 검증)이며, 평가 환경과 같은 계산으로 남긴다.
