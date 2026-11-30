@@ -8,6 +8,7 @@
 - 신호일 점검(그 주 마지막 거래일, 빠진 평일, 휴장 확인)에 걸리거나 어느 단계든 실패하면 윈도우 알림을 띄우고 끝낸다.
   마감(진입일 09:00 KST)까지 못 고치면 `python -m hte.run.infer missed --date D --reason ...`로 남긴다.
 - 커밋 대상은 artifacts/forward/의 새 기록 하나뿐이다.
+- 끝에 전진 성과 집계(hte.run.forward_perf)를 돌려 로그에 남긴다 (실패해도 기록에는 영향 없음).
 - 로그: {data_root}/logs/weekly_{날짜}.log (pythonw로 돌면 표준 출력이 없으므로 모든 출력을 파일에 쓴다).
 """
 from __future__ import annotations
@@ -120,6 +121,10 @@ def main() -> None:
         notify("전진 기록 예외", f"{e!r}. 로그: {LOGS}")
         sys.exit(1)
     log(msg)
+    if not args.dry_run:                                  # 전진 성과 집계 (실패해도 기록에는 영향 없음)
+        py = sys.executable.replace("pythonw.exe", "python.exe")
+        if run([py, "-m", "hte.run.forward_perf"]) != 0:
+            log("전진 성과 집계 실패 (기록은 정상)")
     if args.notify_success or args.dry_run:
         notify("전진 기록", msg)
 
