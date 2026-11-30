@@ -80,6 +80,31 @@ def run_template(run_id: str, tid: int) -> dict:
     return _run_or_404(R.template_detail, run_id, tid)
 
 
+@app.get("/api/pool")
+def pool() -> dict:
+    return R.pool()
+
+
+@app.get("/api/discovery/batches")
+def discovery_batches() -> list[dict]:
+    return R.batches()
+
+
+@app.get("/api/discovery/batches/{batch}")
+def discovery_batch(batch: str) -> dict:
+    return _run_or_404(R.batch_detail, batch)
+
+
+@app.get("/api/runs/{run_id}/llm")
+def run_llm_calls(run_id: str) -> list[dict]:
+    return R.llm_calls(run_id)
+
+
+@app.get("/api/runs/{run_id}/llm/{idx}")
+def run_llm_call(run_id: str, idx: int) -> dict:
+    return _run_or_404(R.llm_call, run_id, idx)
+
+
 DIST = ROOT / "ui" / "dist"
 if DIST.exists():
     app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")

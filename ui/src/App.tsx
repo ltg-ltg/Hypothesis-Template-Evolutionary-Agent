@@ -1,5 +1,8 @@
 import { NavLink, Route, Routes } from 'react-router-dom'
+import { DiscoveryDetail, DiscoveryList } from './pages/Discovery'
 import Forward from './pages/Forward'
+import LlmCalls from './pages/LlmCalls'
+import PoolPage from './pages/PoolPage'
 import Home from './pages/Home'
 import RunExplorer from './pages/RunExplorer'
 import Runs from './pages/Runs'
@@ -7,6 +10,8 @@ import Runs from './pages/Runs'
 const NAV = [
   { to: '/', label: '운영 홈', end: true },
   { to: '/forward', label: '전진 성과' },
+  { to: '/pool', label: '후보 풀' },
+  { to: '/discovery', label: '발굴 배치' },
   { to: '/runs', label: '실행 탐색' },
 ]
 
@@ -40,6 +45,10 @@ export default function App() {
           <Route path="/forward" element={<Forward />} />
           <Route path="/runs" element={<Runs />} />
           <Route path="/runs/:runId" element={<RunExplorer />} />
+          <Route path="/runs/:runId/llm" element={<LlmCalls />} />
+          <Route path="/pool" element={<PoolPage />} />
+          <Route path="/discovery" element={<DiscoveryList />} />
+          <Route path="/discovery/:batch" element={<DiscoveryDetail />} />
         </Routes>
       </main>
     </div>

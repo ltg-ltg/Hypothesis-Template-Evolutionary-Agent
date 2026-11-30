@@ -33,3 +33,21 @@ def test_not_found_and_bad_track():
     assert c.get("/api/runs/__none__/lineage").status_code == 404
     assert c.get("/api/forward/C/records").status_code == 422
     assert c.get("/api/forward/A/records/1999-01-01").status_code == 404
+
+
+def test_pool_discovery_llm():
+    p = c.get("/api/pool").json()
+    assert "members" in p and "retired" in p and "history" in p
+    b = c.get("/api/discovery/batches").json()
+    for row in b[:1]:
+        d = c.get(f"/api/discovery/batches/{row['batch']}").json()
+        f = d["funnel"]
+        assert f["candidates"] >= f["pass_score"] >= f.get("selected", 0) >= f["admitted"]
+    assert c.get("/api/discovery/batches/__none__").status_code == 404
+    runs = [r["run_id"] for r in c.get("/api/runs").json() if r["llm_calls"]]
+    if not runs:
+        pytest.skip("LLM 호출 기록 없음")
+    calls = c.get(f"/api/runs/{runs[-1]}/llm").json()
+    one = c.get(f"/api/runs/{runs[-1]}/llm/0").json()
+    assert calls and isinstance(one["messages"], list) and "response" in one
+    assert c.get(f"/api/runs/{runs[-1]}/llm/99999").status_code == 404

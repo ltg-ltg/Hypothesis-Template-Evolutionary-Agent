@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { api, fmt, OP_COLORS, SELECTION_LABEL } from '../api'
 import Chart from './Chart'
 import { Badge, Empty, Loading, Stat } from './ui'
@@ -19,6 +20,11 @@ export default function TemplatePanel({ runId, tid, onSelect }: { runId: string;
           {d.selection && <Badge kind={d.selection}>{SELECTION_LABEL[d.selection] ?? d.selection}</Badge>}
         </div>
         <div className="font-mono text-xs bg-slate-50 border border-slate-200 rounded p-2 break-all">{d.template}</div>
+        {d.llm_call != null && (
+          <div className="text-xs mt-1">
+            <Link className="text-sky-700 hover:underline" to={`/runs/${runId}/llm?call=${d.llm_call}`}>이 수식이 처음 나온 LLM 응답 #{d.llm_call} (추정) →</Link>
+          </div>
+        )}
         {!!d.parents?.length && (
           <div className="text-xs text-slate-500 mt-1">
             부모: {d.parents.map((p) => <button key={p} className="text-sky-700 hover:underline mr-1" onClick={() => onSelect(p)}>#{p}</button>)}

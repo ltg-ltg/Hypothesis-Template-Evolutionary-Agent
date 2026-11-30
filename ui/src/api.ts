@@ -157,6 +157,7 @@ export type TemplateDetail = Record<string, unknown> & {
   fills?: Fill[]
   yearly?: Record<string, number>
   selection: string | null
+  llm_call?: number | null
 }
 
 async function get<T>(path: string): Promise<T> {
@@ -201,4 +202,87 @@ export const SELECTION_LABEL: Record<string, string> = {
   fail_sign: '부호 탈락',
   fail_coverage: '커버리지 탈락',
   pass_not_top_k: '상위 k 밖',
+}
+
+// ---------------------------------------------------------------- 2차
+export interface PoolMember {
+  key: string
+  run_id: string
+  candidate_id: string
+  score: number
+  sign: number
+  template: string | null
+  adopted_exprs: string[]
+  batch: string
+  admitted_at: string
+  max_corr_pool?: number | null
+  retired_at?: string
+  retire_batch?: string
+}
+
+export interface Pool {
+  version: number
+  updated_at: string
+  batch: string
+  members: PoolMember[]
+  retired: PoolMember[]
+  history: { event: string; batch: string; at: string; key: string }[]
+}
+
+export interface BatchRow {
+  batch: string
+  kind: 'real' | 'rehearsal' | 'incomplete'
+  as_of: string | null
+  runs: number
+  runs_failed: number
+  n_selected: number
+  admitted: number
+  rejected: number
+  retired: number
+  pool_after: number | null
+  llm_cost_usd: number | null
+  finished_at: string | null
+}
+
+export interface BatchDetail {
+  batch: string
+  kind: BatchRow['kind']
+  summary: Record<string, unknown> & {
+    window?: { warmup_start: string; segments: Record<string, { start: string; end: string | null }> }
+    admitted?: string[]
+    rejected?: { key: string; dup_of: string; dup_of_status?: string; corr: number }[]
+    retired?: string[]
+  }
+  funnel: Record<string, number>
+  runs: { run_id: string; trials: number; candidates: number; pass_score: number; selected: number; threshold: number; statuses: Record<string, number>; llm_cost: number | null; seconds: number | null }[]
+  candidates: { run_id: string; candidate_id: string; template: string; score: number; t_combined: number | null; resid_t: number | null; status: string }[]
+}
+
+export interface LlmCallRow {
+  idx: number
+  at: string
+  tag: string
+  model: string
+  provider: string | null
+  temperature: number | null
+  prompt_tokens: number | null
+  completion_tokens: number | null
+  reasoning_tokens: number | null
+  cost: number | null
+  seconds: number | null
+  finish_reason: string | null
+  templates: number[]
+}
+
+export interface LlmCall extends LlmCallRow {
+  messages: { role: string; content: string }[]
+  response: string
+}
+
+export const api2 = {
+  pool: () => get<Pool>('/api/pool'),
+  batches: () => get<BatchRow[]>('/api/discovery/batches'),
+  batch: (b: string) => get<BatchDetail>(`/api/discovery/batches/${b}`),
+  llmCalls: (run: string) => get<LlmCallRow[]>(`/api/runs/${run}/llm`),
+  llmCall: (run: string, i: number) => get<LlmCall>(`/api/runs/${run}/llm/${i}`),
 }

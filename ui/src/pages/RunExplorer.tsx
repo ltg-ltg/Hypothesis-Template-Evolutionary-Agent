@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { api, fmt, OP_COLORS } from '../api'
 import Chart from '../components/Chart'
 import LineageGraph from '../components/LineageGraph'
@@ -9,7 +9,8 @@ import { Card, Loading, Page, Stat } from '../components/ui'
 
 export default function RunExplorer() {
   const { runId = '' } = useParams()
-  const [sel, setSel] = useState<number | null>(null)
+  const [sp] = useSearchParams()
+  const [sel, setSel] = useState<number | null>(sp.get('t') == null ? null : Number(sp.get('t')))
   const [hideIsolated, setHideIsolated] = useState(false)
   const lin = useQuery({ queryKey: ['lineage', runId], queryFn: () => api.lineage(runId) })
   const tri = useQuery({ queryKey: ['trials', runId], queryFn: () => api.trials(runId) })
@@ -30,7 +31,7 @@ export default function RunExplorer() {
   const rounds = useMemo(() => [...new Set(nodes.map((n) => n.round))].sort((a, b) => a - b), [nodes])
 
   return (
-    <Page title={runId} sub={<Link to="/runs" className="text-sky-700 hover:underline">← 실행 목록</Link>}>
+    <Page title={runId} sub={<><Link to="/runs" className="text-sky-700 hover:underline">← 실행 목록</Link> · <Link to={`/runs/${runId}/llm`} className="text-sky-700 hover:underline">LLM 호출 보기 →</Link></>}>
       <Card className="mb-4">
         <div className="grid grid-cols-7 gap-3">
           <Stat label="방식" value={run?.method ?? '–'} hint={run?.model ?? undefined} />

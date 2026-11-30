@@ -234,4 +234,130 @@ def template_detail(run_id: str, tid: int) -> dict | None:
             except ValueError:
                 pass
     d["selection"] = _status_by_template(run_id).get(d.get("template"))
+    d["llm_call"] = template_calls(run_id).get(int(d.get("id", tid)))
     return clean(d)
+
+
+# ---------------------------------------------------------------- 2차: 후보 풀
+def pool() -> dict:
+    p = read_json(FORWARD / "pool_B.json") or {"members": [], "retired": []}
+    return clean({**p, "retired": p.get("retired", []), "history": read_jsonl(FORWARD / "pool_B_history.jsonl")})
+
+
+# ---------------------------------------------------------------- 2차: 발굴 배치
+DISC_WORK = ART / "discovery"
+DISC_SUMMARY = FORWARD / "discovery"
+
+
+def _batch_summary(batch: str) -> tuple[dict | None, str]:
+    s = read_json(DISC_SUMMARY / f"{batch}.json")
+    if s:
+        return s, "real"
+    s = read_json(DISC_WORK / batch / "summary_dry.json")
+    return (s, "rehearsal") if s else (None, "incomplete")
+
+
+def batches() -> list[dict]:
+    ids = {p.stem for p in DISC_SUMMARY.glob("*.json")} | {p.name for p in DISC_WORK.glob("*") if p.is_dir()}
+    out = []
+    for b in sorted(ids, reverse=True):
+        s, kind = _batch_summary(b)
+        s = s or {}
+        out.append({"batch": b, "kind": kind, "as_of": s.get("as_of"), "runs": len(s.get("runs_ok", [])),
+                    "runs_failed": len(s.get("runs_failed", [])),
+                    "n_selected": sum((s.get("n_selected") or {}).values()), "admitted": len(s.get("admitted", [])),
+                    "rejected": len(s.get("rejected", [])), "retired": len(s.get("retired", [])),
+                    "pool_after": s.get("pool_after"), "llm_cost_usd": s.get("llm_cost_usd"),
+                    "finished_at": s.get("finished_at")})
+    return clean(out)
+
+
+FUNNEL_FAIL = ["fail_t", "fail_coverage", "fail_sign", "fail_novelty", "dup_corr", "pass_not_top_k", "freeform_cap"]
+
+
+def batch_detail(batch: str) -> dict | None:
+    s, kind = _batch_summary(batch)
+    sel_dir = DISC_WORK / batch / "selections"
+    if s is None and not sel_dir.exists():
+        return None
+    s = s or {}
+    runs_out, cands = [], []
+    agg = {"trials": 0, "candidates": 0, "pass_score": 0, **{k: 0 for k in FUNNEL_FAIL}, "selected": 0}
+    for p in sorted(sel_dir.glob("*.json")):
+        sel = read_json(p)
+        st = {}
+        for c in sel["candidates"]:
+            st[c["status"]] = st.get(c["status"], 0) + 1
+            cands.append({"run_id": sel["run_id"], "candidate_id": c.get("candidate_id"), "template": c.get("template"),
+                          "score": c.get("score"), "t_combined": c.get("t_combined"), "resid_t": c.get("resid_t"),
+                          "status": c["status"]})
+        summ = read_json(RUNS / sel["run_id"] / "summary.json") or {}
+        runs_out.append({"run_id": sel["run_id"], "trials": sel["n_trials"], "candidates": sel["n_candidates"],
+                         "pass_score": sel["n_pass_score"], "selected": sel["n_selected"], "threshold": sel["threshold"],
+                         "statuses": st, "llm_cost": (summ.get("llm") or {}).get("cost"), "seconds": summ.get("seconds_total")})
+        agg["trials"] += sel["n_trials"]
+        agg["candidates"] += sel["n_candidates"]
+        agg["pass_score"] += sel["n_pass_score"]
+        for k, v in st.items():
+            agg[k] = agg.get(k, 0) + v
+    rej = s.get("rejected", [])
+    agg["admission_dup_active"] = sum(1 for r in rej if r.get("dup_of_status", "active") == "active")
+    agg["admission_dup_retired"] = sum(1 for r in rej if r.get("dup_of_status") == "retired")
+    agg["admitted"] = len(s.get("admitted", []))
+    return clean({"batch": batch, "kind": kind, "summary": s, "funnel": agg, "runs": runs_out, "candidates": cands})
+
+
+# ---------------------------------------------------------------- 2차: LLM 호출
+LLM_DIR = ART / "llm_calls"
+
+
+def _messages(m):
+    if isinstance(m, list):
+        return m
+    import ast
+    try:
+        return ast.literal_eval(m)
+    except (ValueError, SyntaxError):
+        return [{"role": "raw", "content": str(m)}]
+
+
+def _norm(s: str) -> str:
+    import re
+    return re.sub(r"\s+", "", s or "")
+
+
+def template_calls(run_id: str) -> dict[int, int]:
+    """템플릿 id → 그 수식이 원문에 처음 나온 LLM 응답 번호 (추정 연결: 호출 기록에 템플릿 id가 없다)."""
+    calls = read_jsonl(LLM_DIR / f"{run_id}.jsonl")
+    try:
+        t = templates(run_id)
+    except FileNotFoundError:
+        return {}
+    resp = [_norm(str(c.get("response"))) for c in calls]
+    out = {}
+    for i, row in enumerate(t.to_dict("records")):
+        key = _norm(row.get("template") or "")
+        hit = next((j for j, r in enumerate(resp) if key and key in r), None)
+        if hit is not None:
+            out[int(row.get("id", i))] = hit
+    return out
+
+
+def llm_calls(run_id: str) -> list[dict]:
+    calls = read_jsonl(LLM_DIR / f"{run_id}.jsonl")
+    linked: dict[int, list[int]] = {}
+    for tid, j in template_calls(run_id).items():
+        linked.setdefault(j, []).append(tid)
+    return clean([{"idx": j, **{k: c.get(k) for k in ("at", "tag", "model", "provider", "temperature", "prompt_tokens",
+                                                      "completion_tokens", "reasoning_tokens", "cost", "seconds",
+                                                      "finish_reason")},
+                   "templates": sorted(linked.get(j, []))} for j, c in enumerate(calls)])
+
+
+def llm_call(run_id: str, idx: int) -> dict | None:
+    calls = read_jsonl(LLM_DIR / f"{run_id}.jsonl")
+    if not 0 <= idx < len(calls):
+        return None
+    c = calls[idx]
+    return clean({**{k: v for k, v in c.items() if k not in ("messages",)}, "idx": idx,
+                  "messages": _messages(c.get("messages"))})
