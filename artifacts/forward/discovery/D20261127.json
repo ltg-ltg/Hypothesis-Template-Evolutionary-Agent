@@ -1,0 +1,136 @@
+{
+ "batch": "D20261127",
+ "as_of": "2026-11-27",
+ "window": {
+  "warmup_start": "2016-11-28",
+  "segments": {
+   "train": {
+    "start": "2018-11-28",
+    "end": "2024-11-27"
+   },
+   "valid": {
+    "start": "2024-11-28",
+    "end": "2026-11-27"
+   },
+   "test": {
+    "start": "2026-11-28",
+    "end": null
+   }
+  },
+  "gap_days": 10
+ },
+ "config_version": 1,
+ "seeds": [
+  261100,
+  261101,
+  261102,
+  261103
+ ],
+ "runs_ok": [
+  "D20261127_s261100",
+  "D20261127_s261101",
+  "D20261127_s261102",
+  "D20261127_s261103"
+ ],
+ "runs_failed": [],
+ "n_selected": {
+  "D20261127_s261100": 5,
+  "D20261127_s261101": 3,
+  "D20261127_s261102": 4,
+  "D20261127_s261103": 5
+ },
+ "selection_sha256": {
+  "D20261127_s261100.json": "29d50275df32520b0ae67ca935959268cb7aa35ed365f22b107f2b396bc556f2",
+  "D20261127_s261101.json": "c7bdc614bc95821520f88a8bf65a746f1b293c1e0a9895d46f03a8aa91d69169",
+  "D20261127_s261102.json": "a3137f8d59eae8fb7a931888153007995063e7454231d547eb65cb97f63b0c72",
+  "D20261127_s261103.json": "0160d0dc82651658702a3d5c916770c34b3fb6f29bf70323d3a3e55803ed2eca"
+ },
+ "llm_cost_usd": 0.255016,
+ "pool_before": 12,
+ "pool_after": 17,
+ "admitted": [
+  "D20261127_s261103:49ae78cbceec",
+  "D20261127_s261103:060567ac70a7",
+  "D20261127_s261103:d88dc3d7ca1a",
+  "D20261127_s261100:f8b9983868f9",
+  "D20261127_s261100:13f73d2a55b5"
+ ],
+ "rejected": [
+  {
+   "key": "D20261127_s261102:94116a1591d0",
+   "dup_of": "V2B_d_p2_s13:84aa8df82aa8",
+   "dup_of_status": "active",
+   "corr": 0.848172115191776
+  },
+  {
+   "key": "D20261127_s261102:20d312097892",
+   "dup_of": "V2B_d_p2_s24:a99c91c07c9d-neg",
+   "dup_of_status": "active",
+   "corr": 0.9790841474411124
+  },
+  {
+   "key": "D20261127_s261100:5a43c64f08e9",
+   "dup_of": "V2B_d_p2_s13:84aa8df82aa8",
+   "dup_of_status": "active",
+   "corr": 0.7709492147665424
+  },
+  {
+   "key": "D20261127_s261100:98855879e22f",
+   "dup_of": "D20261127_s261103:49ae78cbceec",
+   "dup_of_status": "active",
+   "corr": 0.9618598873429346
+  },
+  {
+   "key": "D20261127_s261101:449d974008c4",
+   "dup_of": "D20261127_s261103:49ae78cbceec",
+   "dup_of_status": "active",
+   "corr": 0.9540339888760994
+  },
+  {
+   "key": "D20261127_s261100:198691bad3ce",
+   "dup_of": "V2B_d_p2_s13:84aa8df82aa8",
+   "dup_of_status": "active",
+   "corr": 0.7259794624420928
+  },
+  {
+   "key": "D20261127_s261101:7f7ae87b451f",
+   "dup_of": "V2B_d_p2_s13:84aa8df82aa8",
+   "dup_of_status": "active",
+   "corr": 0.8100078908939946
+  },
+  {
+   "key": "D20261127_s261103:c028881ddac8",
+   "dup_of": "V2B_d_p2_s24:a99c91c07c9d-neg",
+   "dup_of_status": "active",
+   "corr": 0.7689386708938644
+  },
+  {
+   "key": "D20261127_s261102:2fbdbce723fb",
+   "dup_of": "V2B_d_p2_s15:826d10c708a0",
+   "dup_of_status": "active",
+   "corr": 0.8219623163313052
+  },
+  {
+   "key": "D20261127_s261103:2fbdbce723fb",
+   "dup_of": "V2B_d_p2_s15:826d10c708a0",
+   "dup_of_status": "active",
+   "corr": 0.8219623163313052
+  },
+  {
+   "key": "D20261127_s261101:59d532841059",
+   "dup_of": "D20261127_s261103:d88dc3d7ca1a",
+   "dup_of_status": "active",
+   "corr": 0.7550826073488502
+  },
+  {
+   "key": "D20261127_s261102:a406952c7c16",
+   "dup_of": "V2B_d_p2_s14:ddac7a56436e",
+   "dup_of_status": "active",
+   "corr": 0.8287870245153397
+  }
+ ],
+ "n_retired_blocking": 0,
+ "n_retired_total": 0,
+ "retired": [],
+ "finished_at": "2026-12-05T10:42:11"
+}

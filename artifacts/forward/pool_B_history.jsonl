@@ -10,3 +10,8 @@
 {"event": "init", "batch": "A_frozen", "at": "2026-11-30T22:28:04", "key": "V2B_d_p2_s17:308bcc28350f"}
 {"event": "init", "batch": "A_frozen", "at": "2026-11-30T22:28:04", "key": "V2B_d_p2_s13:4c940f366858"}
 {"event": "init", "batch": "A_frozen", "at": "2026-11-30T22:28:04", "key": "V2B_d_p2_s18:625214307c12"}
+{"event": "admit", "batch": "D20261127", "at": "2026-12-05", "key": "D20261127_s261103:49ae78cbceec"}
+{"event": "admit", "batch": "D20261127", "at": "2026-12-05", "key": "D20261127_s261103:060567ac70a7"}
+{"event": "admit", "batch": "D20261127", "at": "2026-12-05", "key": "D20261127_s261103:d88dc3d7ca1a"}
+{"event": "admit", "batch": "D20261127", "at": "2026-12-05", "key": "D20261127_s261100:f8b9983868f9"}
+{"event": "admit", "batch": "D20261127", "at": "2026-12-05", "key": "D20261127_s261100:13f73d2a55b5"}

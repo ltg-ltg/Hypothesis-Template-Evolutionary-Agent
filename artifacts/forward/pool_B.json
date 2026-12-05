@@ -1,7 +1,7 @@
 {
- "version": 1,
- "updated_at": "2026-11-30T22:28:04",
- "batch": "A_frozen",
+ "version": 2,
+ "updated_at": "2026-12-05T10:42:11",
+ "batch": "D20261127",
  "members": [
   {
    "key": "V2B_d_p2_s24:a99c91c07c9d-neg",
@@ -192,6 +192,90 @@
    ],
    "batch": "A_frozen",
    "admitted_at": "2026-11-30"
+  },
+  {
+   "key": "D20261127_s261103:49ae78cbceec",
+   "run_id": "D20261127_s261103",
+   "candidate_id": "49ae78cbceec",
+   "score": 0.9011289143602366,
+   "sign": 1,
+   "template": "rank(ts_decay($F1, $W1))",
+   "adopted_exprs": [
+    "rank(ts_decay(operating_income_q_yoy, 250))",
+    "rank(ts_decay(net_income_q_yoy, 120))",
+    "rank(ts_decay(operating_income_q_yoy, 120))",
+    "rank(ts_decay(net_income_q_yoy, 250))"
+   ],
+   "batch": "D20261127",
+   "admitted_at": "2026-12-05",
+   "max_corr_pool": 0.6579671605045913
+  },
+  {
+   "key": "D20261127_s261103:060567ac70a7",
+   "run_id": "D20261127_s261103",
+   "candidate_id": "060567ac70a7",
+   "score": 0.8381110015108726,
+   "sign": 1,
+   "template": "add(rank(sub($F1, $F2)), rank(neg(ts_std($F3, $W1))))",
+   "adopted_exprs": [
+    "add(rank(sub(cfo_ttm, sga_ttm)), rank(neg(ts_std(returns, 60))))",
+    "add(rank(sub(net_income_ttm, sga_ttm)), rank(neg(ts_std(returns, 120))))",
+    "add(rank(sub(operating_income_ttm, sga_ttm)), rank(neg(ts_std(returns, 120))))"
+   ],
+   "batch": "D20261127",
+   "admitted_at": "2026-12-05",
+   "max_corr_pool": 0.4590694674428364
+  },
+  {
+   "key": "D20261127_s261103:d88dc3d7ca1a",
+   "run_id": "D20261127_s261103",
+   "candidate_id": "d88dc3d7ca1a",
+   "score": 0.6655444939565159,
+   "sign": 1,
+   "template": "add(rank(sub($F1, $F2)), rank(div($F3, $F4)))",
+   "adopted_exprs": [
+    "add(rank(sub(cfo_ttm, sga_ttm)), rank(div(operating_income_ttm, assets)))",
+    "add(rank(sub(operating_income_ttm, sga_ttm)), rank(div(net_income_ttm, current_liabilities)))",
+    "add(rank(sub(net_income_ttm, sga_ttm)), rank(div(cfo_ttm, equity)))",
+    "add(rank(sub(net_income_ttm, capex_ttm)), rank(div(operating_income_ttm, equity)))",
+    "add(rank(sub(operating_income_ttm, sga_ttm)), rank(div(net_income_ttm, equity)))"
+   ],
+   "batch": "D20261127",
+   "admitted_at": "2026-12-05",
+   "max_corr_pool": 0.6822214751992353
+  },
+  {
+   "key": "D20261127_s261100:f8b9983868f9",
+   "run_id": "D20261127_s261100",
+   "candidate_id": "f8b9983868f9",
+   "score": 0.6070305543902852,
+   "sign": 1,
+   "template": "mul(rank(div($F1, $F2)), rank(ts_mean($F3, $W1)))",
+   "adopted_exprs": [
+    "mul(rank(div(cfo_ttm, market_cap)), rank(ts_mean(revenue_q_yoy, 120)))",
+    "mul(rank(div(capex_ttm, market_cap)), rank(ts_mean(net_income_q_yoy, 120)))",
+    "mul(rank(div(dividends_paid_ttm, market_cap)), rank(ts_mean(net_income_q_yoy, 250)))",
+    "mul(rank(div(dividends_paid_ttm, market_cap)), rank(ts_mean(operating_income_q_yoy, 250)))",
+    "mul(rank(div(cfo_ttm, assets)), rank(ts_mean(revenue_q_yoy, 250)))"
+   ],
+   "batch": "D20261127",
+   "admitted_at": "2026-12-05",
+   "max_corr_pool": 0.6620799213067088
+  },
+  {
+   "key": "D20261127_s261100:13f73d2a55b5",
+   "run_id": "D20261127_s261100",
+   "candidate_id": "13f73d2a55b5",
+   "score": 0.5405194851344376,
+   "sign": 1,
+   "template": "mul(rank(div($F1, $F2)), rank(ts_zscore($F3, $W1)))",
+   "adopted_exprs": [
+    "mul(rank(div(cfo_ttm, market_cap)), rank(ts_zscore(revenue_q_yoy, 120)))",
+    "mul(rank(div(dividends_paid_ttm, market_cap)), rank(ts_zscore(operating_income_q_yoy, 120)))"
+   ],
+   "batch": "D20261127",
+   "admitted_at": "2026-12-05",
+   "max_corr_pool": 0.6820131734413978
   }
  ],
  "retired": []
